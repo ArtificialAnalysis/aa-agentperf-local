@@ -35,7 +35,7 @@ from agentperf_local.provenance.benchmark import MEASUREMENT_BINDING_FILENAME
 from agentperf_local.provenance.context import ContextObservationReason
 from agentperf_local.provenance.hardware import HardwareSnapshot
 from agentperf_local.provenance.hardware_facts import AcceleratorSnapshot
-from agentperf_local.replay.config import RunConfig
+from agentperf_local.replay.config import RunConfig, ToolChoice
 from agentperf_local.replay.runner import RunBoundaryEvent, RunObserver, RunResult
 from agentperf_local.tui.controller import LocalManagedReplayController, LocalReplayController
 from agentperf_local.tui.evidence import SelectionKind
@@ -192,6 +192,14 @@ def _listed_model_probe(base_url: str, model: str, api_key: SecretStr | None = N
     """Answer as a reachable server that lists the model above the full benchmark context."""
     del base_url, model, api_key
     return ContextProbeResult(observed_tokens=131_072, reason=ContextObservationReason.REPORTED)
+
+
+async def _server_default_tool_choice(
+    base_url: str, model: str, client_backend: ClientBackend, api_key: SecretStr | None
+) -> ToolChoice | None:
+    """Stand in for the tool-grammar probe of a server that accepts ignore_eos with tools."""
+    del base_url, model, client_backend, api_key
+    return None
 
 
 async def _honouring_probe(
@@ -516,6 +524,7 @@ async def test_a_stopped_replay_leaves_a_reusable_output_folder(
         hardware_collector=_hardware,
         context_prober=_listed_model_probe,
         ignore_eos_prober=_honouring_probe,
+        tool_choice_prober=_server_default_tool_choice,
         ollama_detector=_not_ollama,
     )
 
@@ -855,6 +864,7 @@ async def test_attached_execute_checks_the_server_with_the_key_and_refuses_one_t
         hardware_collector=_hardware,
         context_prober=probe,
         ignore_eos_prober=_honouring_probe,
+        tool_choice_prober=_server_default_tool_choice,
         ollama_detector=_not_ollama,
     )
     observer = _NoopObserver()

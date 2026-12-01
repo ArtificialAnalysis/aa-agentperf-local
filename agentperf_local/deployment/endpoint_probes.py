@@ -4,7 +4,7 @@
 - `model_entry`, `reported_context_tokens`: the model-list reading that managed readiness shares.
 - `is_ollama_endpoint`: two cheap GETs that name an Ollama server before any long probe.
 - `probe_ignore_eos`: the behavioral probe the exact policy depends on.
-- `probe_grammar_free_tool_choice`, `exact_run_tool_choice`: whether tool_choice none rescues
+- `probe_grammar_free_tool_choice`, `exact_run_tool_choice`, `ToolChoiceProber`: whether tool_choice none rescues
   exact turns that carry tools, and the tool_choice a run sends.
 - `server_root`: the server address without its OpenAI-compatible path.
 - `require_measurable_exact_policy`: the refusal both run commands apply to its result.
@@ -15,7 +15,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from enum import StrEnum
 
 import httpx
@@ -502,6 +502,9 @@ async def probe_grammar_free_tool_choice(
     )
 
 
+type ToolChoiceProber = Callable[[str, str, ClientBackend, SecretStr | None], Awaitable[ToolChoice | None]]
+
+
 async def exact_run_tool_choice(
     base_url: str,
     model: str,
@@ -510,6 +513,7 @@ async def exact_run_tool_choice(
     *,
     output_token_policy: OutputTokenPolicy,
     chosen: ToolChoice | None,
+    prober: ToolChoiceProber = probe_grammar_free_tool_choice,
 ) -> ToolChoice | None:
     """Return the tool_choice a run sends: the user's choice, else what the server needs.
 
@@ -517,4 +521,4 @@ async def exact_run_tool_choice(
     """
     if chosen is not None or output_token_policy != "exact":
         return chosen
-    return await probe_grammar_free_tool_choice(base_url, model, client_backend, api_key)
+    return await prober(base_url, model, client_backend, api_key)
