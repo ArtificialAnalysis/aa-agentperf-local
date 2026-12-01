@@ -34,7 +34,13 @@ async def test_cassette_survives_the_full_cli_pipeline(
     # replay's two turns take the streams after them.
     responses = tuple(
         _cassette_chunks(CASSETTE_DIR / filename)
-        for filename in ("demo-content.sse", "demo-content.sse", "demo-tool-and-content.sse", "demo-content.sse")
+        for filename in (
+            "demo-content.sse",
+            "demo-content.sse",
+            "demo-content.sse",
+            "demo-tool-and-content.sse",
+            "demo-content.sse",
+        )
     )
     async with LocalSseServer((), responses=responses) as server:
         status = await asyncio.to_thread(
@@ -57,11 +63,12 @@ async def test_cassette_survives_the_full_cli_pipeline(
     captured = capsys.readouterr()
     assert status == 0, captured.err
     assert orjson.loads(captured.out)["success"] is True
-    assert [request.method for request in server.requests] == ["GET", "GET", "POST", "POST", "POST", "POST"]
-    # Probe with the field, control without it, then the two exact-policy turns.
+    assert [request.method for request in server.requests] == ["GET", "GET", "POST", "POST", "POST", "POST", "POST"]
+    # Probe with the field, control without it, the tool-grammar probe, then the two exact-policy turns.
     assert [request.asks_ignore_eos for request in server.requests if request.method == "POST"] == [
         True,
         False,
+        True,
         True,
         True,
     ]
