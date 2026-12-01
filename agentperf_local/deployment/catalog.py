@@ -35,9 +35,6 @@ RELEASE_VERSION_PARTS = 3
 # may add its toolkit, as vLLM's Inkling image reports 0.1.dev25855+g7cb5dae22.cu130.
 DEVELOPMENT_BUILD_PATTERN = re.compile(r"^\d+\.\d+\.dev\d+\+g[0-9a-f]{7,40}(?:\.cu\d+)?$")
 ARTIFACT_PATH_SEGMENT_PATTERN = re.compile(r"^[A-Za-z0-9_](?:[A-Za-z0-9._+-]*[A-Za-z0-9_])?$")
-# Unsloth publishes GGUF files for mainline llama.cpp as .gguf_file, so that tools that
-# list its repository do not mix them with its own layout. llama.cpp reads either name.
-GGUF_SUFFIXES = (".gguf", ".gguf_file")
 # Recipes live at recipes/<model_release_slug>/<hardware>/<profile_id>.yaml.
 # libyaml's loader parses the recipes about four times faster; the pure-Python one is the fallback.
 _YAML_SAFE_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
@@ -47,7 +44,7 @@ RECIPES_README = "README.md"
 # source checkout has no copy, so it reads the folder at the repository root.
 _PACKAGED_RECIPES_ROOT = PACKAGE_DATA_ROOT / "recipes"
 BUNDLED_RECIPES_ROOT = _PACKAGED_RECIPES_ROOT if _PACKAGED_RECIPES_ROOT.is_dir() else PACKAGE_ROOT.parent / "recipes"
-BUNDLED_RECIPES_DIGEST = "sha256:1d9124a4453eacb6fd55f115b27fd81eda65c45ecfc682ceccf71bb571901b2c"
+BUNDLED_RECIPES_DIGEST = "sha256:8bf1538830a026c8d47c83464e7ef9e74bf821edb501e83bcab6881b9fae28ca"
 
 type ToolCallParser = Literal["gemma4", "glm45", "gpt-oss", "inkling", "lfm2", "qwen3_coder", "qwen3_xml"]
 type ReasoningParser = Literal["gemma4", "gpt-oss", "inkling", "nemotron_v3", "qwen3"]
@@ -464,8 +461,8 @@ class ModelDeployment(BaseModel, frozen=True):
         if self.artifact_kind in ("gguf-single-file", "gguf-file-set"):
             if self.artifact_kind == "gguf-single-file" and len(self.artifacts) != 1:
                 raise ValueError("a GGUF recipe must pin exactly one .gguf file")
-            if not all(filename.endswith(GGUF_SUFFIXES) for filename in filenames):
-                raise ValueError("a GGUF recipe must pin only .gguf or .gguf_file files")
+            if not all(filename.endswith(".gguf") for filename in filenames):
+                raise ValueError("a GGUF recipe must pin only .gguf files")
             if self.frameworks != ("llama-cpp",):
                 raise ValueError("a GGUF recipe is served by llama.cpp alone")
             if self.artifact_kind == "gguf-file-set" and self.model_filename is None:

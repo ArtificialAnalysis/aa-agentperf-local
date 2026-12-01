@@ -69,9 +69,11 @@ deployment:
     # Each of the 48 layer passes keeps its short-convolution state in two 256 KiB BF16 pages.
     recurrent_state_slots: 1
     constant_state_bytes: 25165824
-    # Measured on a GB10: weights load 0.18 GiB over the files, non-torch memory 1.67 GiB,
-    # transient activations 2.28 GiB, and CUDA graphs 0.34 GiB.
-    runtime_overhead_bytes: 4800000000
+    # vLLM takes its --gpu-memory-utilization share of the GB10 whatever the model needs,
+    # so the floor is that share, 100 GiB, as in the other DGX Spark vLLM recipes. The
+    # measured need is far lower: weights load 0.18 GiB over the files, non-torch memory
+    # 1.67 GiB, transient activations 2.28 GiB, and CUDA graphs 0.34 GiB.
+    runtime_overhead_bytes: 85711443379
   runtime_versions:
     vllm: 0.1.dev25855+g7cb5dae22.cu130
   vllm:
