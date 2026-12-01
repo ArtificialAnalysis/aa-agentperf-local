@@ -47,6 +47,6 @@ deployment:
     draft_backend_sampling: true
     flash_attention: false
     disable_fit: false
-    # The build this recipe was last measured on. From it, llama.cpp runs this draft
-    # with its DFlash2 candidate selector.
+    # The build this recipe was last measured on. On this build, llama.cpp runs this
+    # draft with its DFlash2 candidate selector.
     minimum_build: 12887

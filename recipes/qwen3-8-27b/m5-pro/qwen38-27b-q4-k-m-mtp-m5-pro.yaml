@@ -44,5 +44,6 @@ deployment:
     flash_attention: true
     disable_fit: true
     cache_ram_mib: 0
-    # The build this recipe was last measured on.
-    minimum_build: 12887
+    # Measured the same day on b12359 (14.15 e2e tokens/s) and b12887 (13.17); the
+    # older build is the faster one, so the floor stays at it.
+    minimum_build: 12359
