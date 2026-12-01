@@ -30,7 +30,7 @@ from agentperf_local.deployment.endpoint_probes import (
     probe_ignore_eos,
     require_measurable_exact_policy,
 )
-from agentperf_local.deployment.frameworks import first_chunk_carries_first_token
+from agentperf_local.deployment.frameworks import first_chunk_carries_first_token, require_installed_runtime
 from agentperf_local.deployment.managed import (
     DEPLOYMENT_LOG_FILENAME,
     DEPLOYMENT_RECORD_FILENAME,
@@ -467,6 +467,9 @@ async def run_managed_replay(inputs: ManagedRunInputs, observer: ManagedRunObser
     finish leaves no binding behind.
     """
     recipe = inputs.candidate.deployment
+    if recipe is not None:
+        # A runtime the recipe refuses is named before a download that can take an hour.
+        await asyncio.to_thread(require_installed_runtime, recipe, inputs.framework)
     observer.on_activity(
         RunActivity(
             kind=RunActivityKind.MODEL_CHECKING,

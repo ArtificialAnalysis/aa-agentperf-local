@@ -66,4 +66,5 @@ deployment:
     cache_ram_mib: 0
     context_checkpoints: 4
     # b12828 fixes the Inkling 2 graph (#33186); DSpark drafting arrived in b12720.
+    # Homebrew's llama.cpp 1.1.0 is b12774, too old; use a b12828+ release archive.
     minimum_build: 12828

@@ -74,6 +74,10 @@ deployment:
     # measured need is far lower: weights load 0.18 GiB over the files, non-torch memory
     # 1.67 GiB, transient activations 2.28 GiB, and CUDA graphs 0.34 GiB.
     runtime_overhead_bytes: 85711443379
+  # No vLLM release serves Inkling 2 yet. This is the build in vLLM's published image
+  # vllm/vllm-openai:inkling-2-mini (index digest sha256:c2dc759f5984f69c1e2418c6af7c26eb
+  # 756f5ed2a8934c768ae1253645d1449e); its commit is not on GitHub, so its runs cannot
+  # be submitted until a release.
   runtime_versions:
     vllm: 0.1.dev25855+g7cb5dae22.cu130
   vllm:

@@ -211,6 +211,7 @@ def _install_fake_runtime(
             device_environment=device_environment,
         )
 
+    monkeypatch.setattr("agentperf_local.deployment.managed_run.require_installed_runtime", lambda *_: None)
     monkeypatch.setattr("agentperf_local.deployment.managed_run.ensure_model_artifacts", provide_artifact)
     monkeypatch.setattr("agentperf_local.deployment.managed_run.create_deployment_plan", make_plan)
     monkeypatch.setattr("agentperf_local.cli.replay.framework_offers", offer)
@@ -542,6 +543,46 @@ def test_a_runtime_that_drops_ignore_eos_runs_only_under_the_recorded_policy(
     summary = orjson.loads((output_dir / "summary.json").read_bytes())
     assert summary["config"]["output_tokens"]["policy"] == expected_policy
     assert _port_is_free(runtime.port)
+
+
+def test_a_refused_runtime_stops_the_run_before_the_model_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A llama.cpp older than the recipe's floor is named before hours of download, not after."""
+    runtime = _install_fake_runtime(tmp_path, monkeypatch, "llama-cpp")
+    downloads: list[str] = []
+
+    def refuse(*_: object) -> None:
+        raise ValueError("this recipe needs llama.cpp build 12828 or newer, but build 12774 is installed")
+
+    def download(cache_root: Path, selected: ModelCandidate, **_: object) -> VerifiedDeployment:
+        del cache_root
+        downloads.append(selected.profile_id)
+        raise AssertionError("the model was downloaded for a refused runtime")
+
+    monkeypatch.setattr("agentperf_local.deployment.managed_run.require_installed_runtime", refuse)
+    monkeypatch.setattr("agentperf_local.deployment.managed_run.ensure_model_artifacts", download)
+    manifest_path = write_replay_workload(tmp_path / "workload", name="managed-refused-runtime")
+
+    status = main(
+        [
+            "managed-run",
+            str(manifest_path),
+            "--output-dir",
+            str(tmp_path / "results"),
+            "--profile-id",
+            runtime.candidate.profile_id,
+            "--framework",
+            "llama-cpp",
+            "--port",
+            str(runtime.port),
+            "--no-power",
+        ]
+    )
+
+    assert status == 1
+    assert "build 12774 is installed" in capsys.readouterr().err
+    assert downloads == []
 
 
 def test_a_runtime_that_refuses_ignore_eos_with_tools_runs_exact_with_tool_choice_none(
