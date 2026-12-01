@@ -4,8 +4,9 @@
 - `model_entry`, `reported_context_tokens`: the model-list reading that managed readiness shares.
 - `is_ollama_endpoint`: two cheap GETs that name an Ollama server before any long probe.
 - `probe_ignore_eos`: the behavioral probe the exact policy depends on.
-- `probe_grammar_free_tool_choice`, `exact_run_tool_choice`, `ToolChoiceProber`: whether tool_choice none rescues
-  exact turns that carry tools, and the tool_choice a run sends.
+- `probe_grammar_free_tool_choice`, `ToolGrammarConflict`: whether tool_choice none rescues exact
+  turns that carry tools.
+- `exact_run_tool_choice`, `ToolChoiceProber`: the tool_choice a run sends, and the probe it asks.
 - `server_root`: the server address without its OpenAI-compatible path.
 - `require_measurable_exact_policy`: the refusal both run commands apply to its result.
 - `probe_request`, `stream_usage`, `PROBE_MAX_CONNECTIONS`: the request, usage reader, and
@@ -29,6 +30,7 @@ from agentperf_local.common.json_fields import lenient_integer
 from agentperf_local.common.json_types import JsonObject, JsonValue, normalize_json_object
 from agentperf_local.deployment.catalog import DeploymentFramework
 from agentperf_local.metrics.decode import StreamChunk, decode_sse_reads
+from agentperf_local.metrics.request import whole_count
 from agentperf_local.metrics.response import parse_response_channels
 from agentperf_local.provenance.context import ContextObservationReason
 from agentperf_local.replay.config import OutputTokenPolicy, ToolChoice
@@ -109,16 +111,9 @@ def stream_usage(chunks: tuple[StreamChunk, ...]) -> tuple[int | None, int | Non
         value = chunk.data.get("usage")
         if not isinstance(value, dict):
             continue
-        return _usage_count(value, "prompt_tokens"), _usage_count(value, "completion_tokens")
+        # The replay's own count rule, so a probe and a turn read one usage block alike.
+        return whole_count(value.get("prompt_tokens")), whole_count(value.get("completion_tokens"))
     return None, None
-
-
-def _usage_count(usage: JsonObject, field: str) -> int | None:
-    """Read one usage count as the replay does: a whole float such as 512.0 is 512, anything else unusable None."""
-    value = usage.get(field)
-    if isinstance(value, float) and value.is_integer() and value >= 0:
-        return int(value)
-    return lenient_integer(usage, field)
 
 
 def model_entry(raw_models: Sequence[object], model_id: str) -> JsonObject | None:
@@ -505,10 +500,14 @@ async def probe_grammar_free_tool_choice(
     problem = _grammar_free_problem(rendered, grammar_free)
     if problem is None:
         return "none"
-    raise RuntimeError(
+    raise ToolGrammarConflict(
         f"the server refuses ignore_eos on a request with tools, and tool_choice none {problem}; "
         "use the recorded output-token policy"
     )
+
+
+class ToolGrammarConflict(RuntimeError):
+    """Report a server whose exact turns with tools fail, and that tool_choice none cannot rescue."""
 
 
 def _grammar_free_problem(rendered: ProbeAnswer, grammar_free: ProbeOutcome) -> str | None:

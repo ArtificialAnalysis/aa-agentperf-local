@@ -11,7 +11,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import orjson
 
-from tests.sse_ignore_eos import ignore_eos_max_tokens, parse_request, rewrite_event
+from tests.sse_ignore_eos import (
+    TOOL_GRAMMAR_REFUSAL,
+    ignore_eos_max_tokens,
+    parse_request,
+    refuses_with_tool_grammar,
+    rewrite_event,
+)
 
 DEFAULT_SERVED_CONTEXT_TOKENS = 65536
 # One short streamed answer: two visible tokens, a usage block, then the terminator.
@@ -42,17 +48,6 @@ def _events_for(body: bytes, honors_ignore_eos: bool) -> tuple[bytes, ...]:
     return tuple(rewrite_event(event.removesuffix(b"\n\n"), max_tokens) + b"\n\n" for event in SSE_EVENTS)
 
 
-def _refuses_with_tool_grammar(body: bytes) -> bool:
-    """Return whether llama.cpp from b12489 refuses this request: ignore_eos with tools that set a grammar."""
-    request = parse_request(body)
-    return (
-        request is not None
-        and request.get("ignore_eos") is True
-        and bool(request.get("tools"))
-        and request.get("tool_choice") != "none"
-    )
-
-
 def _handler(
     model_alias: str,
     served_context_tokens: int | None,
@@ -66,8 +61,8 @@ def _handler(
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
             body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-            if refuses_tool_grammar and _refuses_with_tool_grammar(body):
-                self.send_error(HTTPStatus.BAD_REQUEST, "EOG tokens cannot be banned when a grammar is set")
+            if refuses_tool_grammar and refuses_with_tool_grammar(parse_request(body)):
+                self.send_error(HTTPStatus.BAD_REQUEST, TOOL_GRAMMAR_REFUSAL)
                 return
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/event-stream")

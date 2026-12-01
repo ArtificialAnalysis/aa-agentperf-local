@@ -15,6 +15,7 @@ from agentperf_local.deployment.endpoint_probes import (
     OLLAMA_RECORDED_POLICY_WARNING,
     TOOL_CHOICE_PROBE_TOOL,
     IgnoreEosSupport,
+    ToolGrammarConflict,
     is_ollama_endpoint,
     probe_grammar_free_tool_choice,
     probe_ignore_eos,
@@ -85,23 +86,15 @@ FULL = IGNORE_EOS_PROBE_OUTPUT_TOKENS
 
 
 @pytest.mark.parametrize(
-    ("rejects_tool_grammar", "none_breaks", "busy_first", "status", "expected", "expected_budgets"),
+    ("rejects_tool_grammar", "none_breaks", "busy_first", "status", "choice", "error", "budgets"),
     (
-        pytest.param(False, None, False, HTTP_OK, None, [1], id="no-grammar-conflict"),
-        pytest.param(True, None, False, HTTP_OK, "none", [1, 1, 1, FULL], id="llama-cpp"),
-        pytest.param(
-            True,
-            "prompt",
-            False,
-            HTTP_OK,
-            "changes the prompt from 3 to 4 tokens",
-            [1, 1, 1, FULL],
-            id="changes-prompt",
-        ),
-        pytest.param(True, "length", False, HTTP_OK, "stops at 2 of 512 tokens", [1, 1, 1, FULL], id="stops-short"),
+        pytest.param(False, None, False, HTTP_OK, None, None, [1], id="no-grammar-conflict"),
+        pytest.param(True, None, False, HTTP_OK, "none", None, [1, 1, 1, FULL], id="llama-cpp"),
+        pytest.param(True, "prompt", False, HTTP_OK, None, "changes the prompt", [1, 1, 1, FULL], id="changes-prompt"),
+        pytest.param(True, "length", False, HTTP_OK, None, "stops at 2 of 512", [1, 1, 1, FULL], id="stops-short"),
         # A refusal that does not repeat, or that the request without ignore_eos shares, is not the conflict.
-        pytest.param(False, None, True, HTTP_OK, None, [1, 1, 1], id="busy-first-request"),
-        pytest.param(False, None, False, HTTP_BAD_REQUEST, None, [1, 1], id="refuses-every-tool-request"),
+        pytest.param(False, None, True, HTTP_OK, None, None, [1, 1, 1], id="busy-first-request"),
+        pytest.param(False, None, False, HTTP_BAD_REQUEST, None, None, [1, 1], id="refuses-every-tool-request"),
     ),
 )
 async def test_tool_choice_none_is_used_only_when_it_alone_serves_an_exact_tool_turn(
@@ -109,8 +102,9 @@ async def test_tool_choice_none_is_used_only_when_it_alone_serves_an_exact_tool_
     none_breaks: Literal["prompt", "length"] | None,
     busy_first: bool,
     status: int,
-    expected: str | None,
-    expected_budgets: list[int],
+    choice: str | None,
+    error: str | None,
+    budgets: list[int],
 ) -> None:
     """tool_choice none replaces the default only when ignore_eos makes the default refuse and none keeps the turn.
 
@@ -123,14 +117,14 @@ async def test_tool_choice_none_is_used_only_when_it_alone_serves_an_exact_tool_
         tool_choice_none_breaks=none_breaks,
         unavailable_first_request=busy_first,
     ) as stub:
-        if expected not in (None, "none"):
-            with pytest.raises(RuntimeError, match=f"tool_choice none {expected}"):
-                await probe_grammar_free_tool_choice(stub.base_url, MODEL, "python")
+        if error is None:
+            assert await probe_grammar_free_tool_choice(stub.base_url, MODEL, "python") == choice
         else:
-            assert await probe_grammar_free_tool_choice(stub.base_url, MODEL, "python") == expected
+            with pytest.raises(ToolGrammarConflict, match=f"tool_choice none {error}"):
+                await probe_grammar_free_tool_choice(stub.base_url, MODEL, "python")
 
     # The checks take one token each; only tool_choice none runs the whole budget.
-    assert [request.body_json and request.body_json.get("max_tokens") for request in stub.requests] == expected_budgets
+    assert [request.body_json and request.body_json.get("max_tokens") for request in stub.requests] == budgets
     assert all(request.body_json is not None and request.body_json.get("tools") for request in stub.requests)
 
 

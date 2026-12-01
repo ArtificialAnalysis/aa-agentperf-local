@@ -9,7 +9,14 @@ from typing import Literal
 import orjson
 from pydantic import BaseModel
 
-from tests.sse_ignore_eos import ignore_eos_max_tokens_of, parse_request, rewrite_event
+from tests.sse_ignore_eos import (
+    TOOL_GRAMMAR_REFUSAL,
+    ignore_eos_max_tokens_of,
+    map_data_event,
+    parse_request,
+    refuses_with_tool_grammar,
+    rewrite_event,
+)
 
 HTTP_OK = 200
 HTTP_BAD_REQUEST = 400
@@ -41,11 +48,6 @@ class CapturedRequest(BaseModel, frozen=True):
     def asks_ignore_eos(self) -> bool:
         """Return whether this completion request carried the ignore_eos field."""
         return self.body_json is not None and self.body_json.get("ignore_eos") is True
-
-    @property
-    def sets_tool_grammar(self) -> bool:
-        """Return whether this request offers tools without tool_choice none, so llama.cpp builds a grammar."""
-        return self.body_json is not None and bool(self.body_json.get("tools")) and not self.asks_tool_choice_none
 
     @property
     def asks_tool_choice_none(self) -> bool:
@@ -172,8 +174,8 @@ class LocalSseServer:
         if self._unavailable_first_request and len(self.requests) == 1:
             body = orjson.dumps({"error": {"message": "server busy"}})
             return _json_response(body, status=HTTP_SERVICE_UNAVAILABLE, keep_alive=self._keep_alive)
-        if self._rejects_ignore_eos_with_tool_grammar and request.asks_ignore_eos and request.sets_tool_grammar:
-            body = orjson.dumps({"error": {"message": "EOG tokens cannot be banned when a grammar is set"}})
+        if self._rejects_ignore_eos_with_tool_grammar and refuses_with_tool_grammar(request.body_json):
+            body = orjson.dumps({"error": {"message": TOOL_GRAMMAR_REFUSAL}})
             return _json_response(body, status=HTTP_BAD_REQUEST, keep_alive=self._keep_alive)
         return None
 
@@ -254,13 +256,14 @@ def _map_events(chunks: tuple[bytes, ...], rewrite: Callable[[bytes], bytes]) ->
 
 def _longer_prompt(event: bytes) -> bytes:
     """Report one more prompt token in a usage event, as a template that renders differently does."""
-    if not event.startswith(b"data: {"):
-        return event
-    data = orjson.loads(event[len(b"data: ") :])
-    usage = data.get("usage")
-    if isinstance(usage, dict):
-        usage["prompt_tokens"] = usage.get("prompt_tokens", 0) + 1
-    return b"data: " + orjson.dumps(data)
+
+    def add_prompt_token(data: dict[str, object]) -> None:
+        usage = data.get("usage")
+        prompt_tokens = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+        if isinstance(usage, dict) and isinstance(prompt_tokens, int):
+            usage["prompt_tokens"] = prompt_tokens + 1
+
+    return map_data_event(event, add_prompt_token)
 
 
 def _honour_ignore_eos(request: dict[str, object] | None, chunks: tuple[bytes, ...]) -> tuple[bytes, ...]:

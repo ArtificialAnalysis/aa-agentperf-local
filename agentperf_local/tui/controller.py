@@ -23,6 +23,7 @@ from agentperf_local.deployment.endpoint_probes import (
     ContextProbeResult,
     IgnoreEosProbeResult,
     ToolChoiceProber,
+    ToolGrammarConflict,
     exact_run_tool_choice,
     is_ollama_endpoint,
     probe_grammar_free_tool_choice,
@@ -308,9 +309,10 @@ class LocalReplayController:
                     chosen=tool_choice,
                     prober=self.tool_choice_prober,
                 )
-            except RuntimeError as error:
-                # The probe's refusal names token counts and the policy to use, never the URL.
-                raise EndpointProblem(str(error)) from error
+            except ToolGrammarConflict as error:
+                # The probe's refusal names token counts, never the URL. The TUI has no policy
+                # control, so the way out is the command line.
+                raise EndpointProblem(f"{error} (agentperf-local run --output-token-policy recorded)") from error
         measurement_path = request.output_dir / MEASUREMENT_BINDING_FILENAME
         created_output_dir = not await asyncio.to_thread(request.output_dir.exists)
         await asyncio.to_thread(write_measurement_binding, measurement_path, binding)

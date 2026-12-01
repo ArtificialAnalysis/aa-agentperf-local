@@ -400,7 +400,7 @@ def _warn_non_comparable_context(run_context: RunContextFacts) -> None:
     )
 
 
-async def _exact_run_tool_choice(config: RunConfig) -> ToolChoice | None:
+async def _resolve_tool_choice(config: RunConfig) -> ToolChoice | None:
     """Return the tool_choice this exact run sends, and say when the server needs tool_choice none."""
     choice = await exact_run_tool_choice(
         config.base_url,
@@ -514,7 +514,7 @@ def run_command(namespace: argparse.Namespace) -> int:
         )
         require_measurable_exact_policy(capability)
         _warn_undetermined_ignore_eos(capability)
-        config = replace_fields(config, tool_choice=asyncio.run(_exact_run_tool_choice(config)))
+        config = replace_fields(config, tool_choice=asyncio.run(_resolve_tool_choice(config)))
     progress = read_boolean(namespace, "progress")
     observer = _CliManagedObserver(
         progress=(

@@ -207,14 +207,12 @@ async def _managed_tool_choice(
     """Return the tool_choice every replay turn sends to this owned server.
 
     vLLM otherwise defaults exact requests to automatic tool selection and stops at a
-    parsed call. Older llama.cpp chat templates reject tool_choice none, so llama.cpp
-    keeps its default unless the server proves that only tool_choice none serves an
-    exact turn with tools. Only the exact policy sends ignore_eos, so only it can need that.
+    parsed call. Older llama.cpp chat templates reject tool_choice none, so every other
+    server keeps its default unless it proves that only tool_choice none serves an exact
+    turn with tools, as llama.cpp from b12489 does.
     """
     if plan.framework == "vllm":
         return "none"
-    if plan.framework != "llama-cpp":
-        return None
     return await exact_run_tool_choice(
         plan.base_url, plan.model_alias, client_backend, None, output_token_policy=output_token_policy, chosen=None
     )
