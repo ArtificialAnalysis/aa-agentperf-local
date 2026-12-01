@@ -23,6 +23,7 @@ from agentperf_local.deployment.endpoint_probes import (
     ContextProbeResult,
     IgnoreEosProbeResult,
     is_ollama_endpoint,
+    probe_grammar_free_tool_choice,
     probe_ignore_eos,
     probe_served_context_tokens,
 )
@@ -53,7 +54,7 @@ from agentperf_local.provenance.benchmark import (
 )
 from agentperf_local.provenance.context import ContextObservationReason, RunContextFacts
 from agentperf_local.provenance.hardware import HardwareSnapshot, collect_hardware_snapshot
-from agentperf_local.replay.config import OutputTokenPolicy, RunConfig
+from agentperf_local.replay.config import OutputTokenPolicy, RunConfig, ToolChoice
 from agentperf_local.replay.runner import run_manifest
 from agentperf_local.reports.progress import ANSI_SEQUENCE_PATTERN
 from agentperf_local.reports.reporting import (
@@ -94,6 +95,7 @@ async def _execute_validated_replay(
     observer: TuiReplayObserver,
     *,
     output_token_policy: OutputTokenPolicy,
+    tool_choice: ToolChoice | None,
     context_probe: ContextProbeResult,
     run_id: str,
 ) -> ReplayExecution:
@@ -105,7 +107,7 @@ async def _execute_validated_replay(
         api_key=api_key,
         client_backend=request.client_backend,
         output_token_policy=output_token_policy,
-        tool_choice=request.tool_choice,
+        tool_choice=tool_choice,
         first_chunk_is_first_token=first_chunk_carries_first_token(context_probe.listed_framework),
     )
     # Preflight stays offline; the only pre-replay contact is the /models probe whose
@@ -209,6 +211,9 @@ class LocalReplayController:
         probe_ignore_eos
     )
     ollama_detector: Callable[[str, SecretStr | None], bool] = is_ollama_endpoint
+    tool_choice_prober: Callable[[str, str, ClientBackend, SecretStr | None], Awaitable[ToolChoice | None]] = (
+        probe_grammar_free_tool_choice
+    )
 
     def preflight(self, request: ReplayRequest) -> ReplayPreflight:
         """Validate the manifest and fresh artifact destinations."""
@@ -282,6 +287,7 @@ class LocalReplayController:
         # Ollama is known to drop ignore_eos, so its cheap identity check stands in for the
         # generation probe, and the consent step has already warned the user.
         output_token_policy: OutputTokenPolicy
+        tool_choice = request.tool_choice
         if await asyncio.to_thread(self.detects_ollama, request):
             output_token_policy = "recorded"
             observer.on_activity(RunActivity(kind=RunActivityKind.OUTPUT_POLICY_CHOSEN, ollama_endpoint=True))
@@ -294,6 +300,14 @@ class LocalReplayController:
             )
             output_token_policy = capability.output_token_policy
             observer.on_activity(RunActivity(kind=RunActivityKind.OUTPUT_POLICY_CHOSEN, ignore_eos_probe=capability))
+            # A tool_choice the user picked stays; otherwise the server decides.
+            if output_token_policy == "exact" and tool_choice is None:
+                tool_choice = await self.tool_choice_prober(
+                    request.normalized_base_url,
+                    request.endpoint_model,
+                    request.client_backend,
+                    None if request.api_key_env is None else require_api_key_value(request.api_key_env),
+                )
         measurement_path = request.output_dir / MEASUREMENT_BINDING_FILENAME
         created_output_dir = not await asyncio.to_thread(request.output_dir.exists)
         await asyncio.to_thread(write_measurement_binding, measurement_path, binding)
@@ -302,6 +316,7 @@ class LocalReplayController:
                 request,
                 observer,
                 output_token_policy=output_token_policy,
+                tool_choice=tool_choice,
                 context_probe=probe,
                 run_id=binding.run_id,
             )

@@ -69,6 +69,7 @@ from agentperf_local.deployment.endpoint_probes import (
     IgnoreEosProbeResult,
     IgnoreEosSupport,
     is_ollama_endpoint,
+    probe_grammar_free_tool_choice,
     probe_ignore_eos,
     probe_served_context_tokens,
     require_measurable_exact_policy,
@@ -109,6 +110,7 @@ from agentperf_local.provenance.hardware import (
 from agentperf_local.replay.config import (
     OutputTokenPolicy,
     RunConfig,
+    ToolChoice,
 )
 from agentperf_local.replay.runner import RunBoundaryEvent, RunResult, TurnResult
 from agentperf_local.reports.progress import TerminalRunObserver
@@ -398,6 +400,20 @@ def _warn_non_comparable_context(run_context: RunContextFacts) -> None:
     )
 
 
+async def _grammar_free_tool_choice(config: RunConfig) -> ToolChoice | None:
+    """Return tool_choice none when only it lets this server run an exact turn with tools, and say so."""
+    choice = await probe_grammar_free_tool_choice(
+        config.base_url, config.model, config.client_backend, api_key=config.api_key
+    )
+    if choice is not None:
+        print(
+            "note: the server refuses ignore_eos on a request whose tools set a grammar; "
+            f"sending tool_choice {choice}, which keeps the prompt the same",
+            file=sys.stderr,
+        )
+    return choice
+
+
 def _warn_undetermined_ignore_eos(capability: IgnoreEosProbeResult) -> None:
     """Say when the probe could not tell whether the server honors ignore_eos, so the run keeps exact."""
     if capability.support is IgnoreEosSupport.UNDETERMINED:
@@ -493,6 +509,9 @@ def run_command(namespace: argparse.Namespace) -> int:
         )
         require_measurable_exact_policy(capability)
         _warn_undetermined_ignore_eos(capability)
+        # A --tool-choice the user passed stays; otherwise the server decides.
+        if config.tool_choice is None:
+            config = replace_fields(config, tool_choice=asyncio.run(_grammar_free_tool_choice(config)))
     progress = read_boolean(namespace, "progress")
     observer = _CliManagedObserver(
         progress=(

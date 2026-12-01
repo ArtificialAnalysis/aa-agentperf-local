@@ -206,6 +206,45 @@ async def test_run_refuses_exact_policy_when_the_server_drops_ignore_eos(
     assert not (output_dir / "measurement.json").exists()
 
 
+@pytest.mark.parametrize(
+    ("tool_choice_args", "expected_note"),
+    (((), True), (("--tool-choice", "none"), False)),
+    ids=("server-decides", "user-choice"),
+)
+async def test_attached_run_sends_tool_choice_none_to_a_server_that_refuses_a_tool_grammar(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], tool_choice_args: tuple[str, ...], expected_note: bool
+) -> None:
+    """An attached llama.cpp server from b12489 keeps the exact policy through tool_choice none."""
+    manifest_path = write_replay_workload(tmp_path / "workload", name="Tool grammar test")
+    output_dir = tmp_path / "results"
+
+    async with LocalSseServer((SSE_OK_RESPONSE,), rejects_ignore_eos_with_tool_grammar=True) as server:
+        status = await asyncio.to_thread(
+            main,
+            [
+                "run",
+                str(manifest_path),
+                "--base-url",
+                server.base_url,
+                "--model",
+                "llama-cpp-model",
+                "--output-dir",
+                str(output_dir),
+                "--client",
+                "python",
+                *tool_choice_args,
+            ],
+        )
+
+    captured = capsys.readouterr()
+    assert status == 0, captured.err
+    assert ("sending tool_choice none" in captured.err) is expected_note
+    # The replay's turn is the last request; it keeps ignore_eos and sends tool_choice none.
+    turn = server.requests[-1]
+    assert turn.asks_ignore_eos
+    assert turn.asks_tool_choice_none
+
+
 @pytest.mark.parametrize("margin_args", ((), ("--output-token-margin", "16")), ids=("default-margin", "margin"))
 async def test_run_warns_early_and_switches_to_recorded_against_ollama(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], margin_args: tuple[str, ...]
