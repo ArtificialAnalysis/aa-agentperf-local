@@ -22,7 +22,7 @@ from agentperf_local.deployment.endpoint_probes import (
 )
 from agentperf_local.provenance.context import ContextObservationReason
 from agentperf_local.workload.schema import ToolDefinition
-from tests.localhost_sse import SSE_OK_RESPONSE, LocalSseServer
+from tests.localhost_sse import HTTP_BAD_REQUEST, HTTP_OK, SSE_OK_RESPONSE, LocalSseServer
 from tests.replay_workload import write_replay_workload
 
 MODEL = "served-model"
@@ -81,35 +81,55 @@ async def test_probe_reads_ignore_eos_support_and_binds_the_policy(
     assert all(request.body_json is not None and request.body_json.get("stream") is True for request in stub.requests)
 
 
+FULL = IGNORE_EOS_PROBE_OUTPUT_TOKENS
+
+
 @pytest.mark.parametrize(
-    ("rejects_tool_grammar", "none_breaks", "expected_choice"),
+    ("rejects_tool_grammar", "none_breaks", "busy_first", "status", "expected", "expected_budgets"),
     (
-        pytest.param(False, None, None, id="no-grammar-conflict"),
-        pytest.param(True, None, "none", id="llama-cpp-grammar"),
-        pytest.param(True, "prompt", None, id="none-changes-prompt"),
-        pytest.param(True, "length", None, id="none-stops-short"),
+        pytest.param(False, None, False, HTTP_OK, None, [1], id="no-grammar-conflict"),
+        pytest.param(True, None, False, HTTP_OK, "none", [1, 1, 1, FULL], id="llama-cpp"),
+        pytest.param(
+            True,
+            "prompt",
+            False,
+            HTTP_OK,
+            "changes the prompt from 3 to 4 tokens",
+            [1, 1, 1, FULL],
+            id="changes-prompt",
+        ),
+        pytest.param(True, "length", False, HTTP_OK, "stops at 2 of 512 tokens", [1, 1, 1, FULL], id="stops-short"),
+        # A refusal that does not repeat, or that the request without ignore_eos shares, is not the conflict.
+        pytest.param(False, None, True, HTTP_OK, None, [1, 1, 1], id="busy-first-request"),
+        pytest.param(False, None, False, HTTP_BAD_REQUEST, None, [1, 1], id="refuses-every-tool-request"),
     ),
 )
 async def test_tool_choice_none_is_used_only_when_it_alone_serves_an_exact_tool_turn(
-    rejects_tool_grammar: bool, none_breaks: Literal["prompt", "length"] | None, expected_choice: str | None
+    rejects_tool_grammar: bool,
+    none_breaks: Literal["prompt", "length"] | None,
+    busy_first: bool,
+    status: int,
+    expected: str | None,
+    expected_budgets: list[int],
 ) -> None:
-    """tool_choice none replaces the default only when the default refuses and none keeps the turn the same.
+    """tool_choice none replaces the default only when ignore_eos makes the default refuse and none keeps the turn.
 
     A refusal that tool_choice none cannot rescue raises before the run, since every turn with tools would fail.
     """
     async with LocalSseServer(
         (SSE_OK_RESPONSE,),
+        status=status,
         rejects_ignore_eos_with_tool_grammar=rejects_tool_grammar,
         tool_choice_none_breaks=none_breaks,
+        unavailable_first_request=busy_first,
     ) as stub:
-        if rejects_tool_grammar and expected_choice is None:
-            with pytest.raises(RuntimeError, match="use the recorded output-token policy"):
+        if expected not in (None, "none"):
+            with pytest.raises(RuntimeError, match=f"tool_choice none {expected}"):
                 await probe_grammar_free_tool_choice(stub.base_url, MODEL, "python")
         else:
-            assert await probe_grammar_free_tool_choice(stub.base_url, MODEL, "python") == expected_choice
+            assert await probe_grammar_free_tool_choice(stub.base_url, MODEL, "python") == expected
 
-    # The refusal check and the prompt count take one token; only tool_choice none runs the whole budget.
-    expected_budgets = [1, 1, IGNORE_EOS_PROBE_OUTPUT_TOKENS] if rejects_tool_grammar else [1]
+    # The checks take one token each; only tool_choice none runs the whole budget.
     assert [request.body_json and request.body_json.get("max_tokens") for request in stub.requests] == expected_budgets
     assert all(request.body_json is not None and request.body_json.get("tools") for request in stub.requests)
 

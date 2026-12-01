@@ -109,8 +109,16 @@ def stream_usage(chunks: tuple[StreamChunk, ...]) -> tuple[int | None, int | Non
         value = chunk.data.get("usage")
         if not isinstance(value, dict):
             continue
-        return lenient_integer(value, "prompt_tokens"), lenient_integer(value, "completion_tokens")
+        return _usage_count(value, "prompt_tokens"), _usage_count(value, "completion_tokens")
     return None, None
+
+
+def _usage_count(usage: JsonObject, field: str) -> int | None:
+    """Read one usage count as the replay does: a whole float such as 512.0 is 512, anything else unusable None."""
+    value = usage.get(field)
+    if isinstance(value, float) and value.is_integer() and value >= 0:
+        return int(value)
+    return lenient_integer(usage, field)
 
 
 def model_entry(raw_models: Sequence[object], model_id: str) -> JsonObject | None:
@@ -384,12 +392,13 @@ async def _answer(client: CompletionClient, request: CompletionRequest) -> Probe
     chunks = decode_sse_reads(result.reads)
     if result.aborted or not chunks:
         return ProbeFailure.REFUSED
+    try:
+        finish_reason = parse_response_channels(chunks).finish_reason
+    except ValueError:
+        # A 200 stream that carries an error event refused the request as surely as a 400.
+        return ProbeFailure.REFUSED
     prompt_tokens, completion_tokens = stream_usage(chunks)
-    return ProbeAnswer(
-        finish_reason=parse_response_channels(chunks).finish_reason,
-        prompt_tokens=prompt_tokens,
-        completion_tokens=completion_tokens,
-    )
+    return ProbeAnswer(finish_reason=finish_reason, prompt_tokens=prompt_tokens, completion_tokens=completion_tokens)
 
 
 def _needs_control(asked: ProbeOutcome) -> bool:
@@ -464,10 +473,11 @@ async def probe_grammar_free_tool_choice(
     fails every exact turn that carries tools. tool_choice none drops the grammar. The
     replay sends each turn's recorded history and never reads the model's tool calls, so
     the grammar changes nothing it measures. Only the prompt and the output length must
-    stay the same. The probe keeps the server default unless the default refuses the turn,
-    and it gives tool_choice none only when that request runs to its whole budget with
-    the prompt token count of the default. A refused default that tool_choice none cannot
-    rescue raises, because every exact turn with tools would fail.
+    stay the same. The probe keeps the server default unless ignore_eos alone makes the
+    default refuse: the same request without it must succeed and the refusal must repeat,
+    so a transient error or an unrelated refusal changes nothing. It gives tool_choice none only when that request
+    runs to its whole budget with the prompt token count of the default, and otherwise
+    raises, because every exact turn with tools would fail.
     """
     client = streaming_client(
         client_backend,
@@ -476,30 +486,42 @@ async def probe_grammar_free_tool_choice(
         timeout_seconds=IGNORE_EOS_PROBE_TIMEOUT_SECONDS,
         max_connections=PROBE_MAX_CONNECTIONS,
     )
-    check_tokens = TOOL_GRAMMAR_CHECK_OUTPUT_TOKENS
+    default_request = _tool_probe_request(model, ignore_eos=True, max_tokens=TOOL_GRAMMAR_CHECK_OUTPUT_TOKENS)
     try:
-        default = await _answer(client, _tool_probe_request(model, ignore_eos=True, max_tokens=check_tokens))
-        if default is not ProbeFailure.REFUSED:
+        if await _answer(client, default_request) is not ProbeFailure.REFUSED:
             return None
-        rendered = await _answer(client, _tool_probe_request(model, ignore_eos=False, max_tokens=check_tokens))
+        rendered = await _answer(
+            client, _tool_probe_request(model, ignore_eos=False, max_tokens=TOOL_GRAMMAR_CHECK_OUTPUT_TOKENS)
+        )
+        # Only a refusal that ignore_eos causes, and that repeats, is the grammar conflict.
+        if not isinstance(rendered, ProbeAnswer) or await _answer(client, default_request) is not ProbeFailure.REFUSED:
+            return None
         grammar_free = await _answer(
             client,
             _tool_probe_request(model, ignore_eos=True, max_tokens=IGNORE_EOS_PROBE_OUTPUT_TOKENS, tool_choice="none"),
         )
     finally:
         await client.close()
-    if (
-        isinstance(rendered, ProbeAnswer)
-        and isinstance(grammar_free, ProbeAnswer)
-        and rendered.prompt_tokens is not None
-        and rendered.prompt_tokens == grammar_free.prompt_tokens
-        and grammar_free.spent_whole_budget
-    ):
+    problem = _grammar_free_problem(rendered, grammar_free)
+    if problem is None:
         return "none"
     raise RuntimeError(
-        "the server refuses ignore_eos on a request with tools, and tool_choice none does not keep the "
-        "prompt the same and generate the whole budget; use the recorded output-token policy"
+        f"the server refuses ignore_eos on a request with tools, and tool_choice none {problem}; "
+        "use the recorded output-token policy"
     )
+
+
+def _grammar_free_problem(rendered: ProbeAnswer, grammar_free: ProbeOutcome) -> str | None:
+    """Say why tool_choice none cannot stand in for the default, or None when it can."""
+    if not isinstance(grammar_free, ProbeAnswer):
+        return "is refused too"
+    if rendered.prompt_tokens is None or grammar_free.prompt_tokens is None:
+        return "cannot be checked, because the server reports no prompt token count"
+    if rendered.prompt_tokens != grammar_free.prompt_tokens:
+        return f"changes the prompt from {rendered.prompt_tokens} to {grammar_free.prompt_tokens} tokens"
+    if not grammar_free.spent_whole_budget:
+        return f"stops at {grammar_free.completion_tokens} of {IGNORE_EOS_PROBE_OUTPUT_TOKENS} tokens"
+    return None
 
 
 type ToolChoiceProber = Callable[[str, str, ClientBackend, SecretStr | None], Awaitable[ToolChoice | None]]

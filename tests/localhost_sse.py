@@ -14,6 +14,7 @@ from tests.sse_ignore_eos import ignore_eos_max_tokens_of, parse_request, rewrit
 HTTP_OK = 200
 HTTP_BAD_REQUEST = 400
 HTTP_NOT_FOUND = 404
+HTTP_SERVICE_UNAVAILABLE = 503
 OLLAMA_VERSION = "0.12.0"
 OLLAMA_IDENTITY_PATHS = ("/api/version", "/api/tags")
 SERVER_CLOSE_TIMEOUT_SECONDS = 1.0
@@ -72,6 +73,7 @@ class LocalSseServer:
         rejects_ignore_eos: bool = False,
         rejects_ignore_eos_with_tool_grammar: bool = False,
         tool_choice_none_breaks: Literal["prompt", "length"] | None = None,
+        unavailable_first_request: bool = False,
         answers_as_ollama: bool = False,
         answers_ollama_version_only: bool = False,
         ollama_trickle_seconds: float = 0.0,
@@ -86,6 +88,8 @@ class LocalSseServer:
         # server may stop early under it.
         self._rejects_ignore_eos_with_tool_grammar = rejects_ignore_eos_with_tool_grammar
         self._tool_choice_none_breaks = tool_choice_none_breaks
+        # A server under load can answer one request 503 and the next normally.
+        self._unavailable_first_request = unavailable_first_request
         # Ollama answers both identity paths; an impostor answers /api/version alone.
         self._answers_as_ollama = answers_as_ollama
         self._answers_ollama_version = answers_as_ollama or answers_ollama_version_only
@@ -165,6 +169,9 @@ class LocalSseServer:
         if self._rejects_ignore_eos and request.asks_ignore_eos:
             body = orjson.dumps({"error": {"message": "unknown field: ignore_eos"}})
             return _json_response(body, status=HTTP_BAD_REQUEST, keep_alive=self._keep_alive)
+        if self._unavailable_first_request and len(self.requests) == 1:
+            body = orjson.dumps({"error": {"message": "server busy"}})
+            return _json_response(body, status=HTTP_SERVICE_UNAVAILABLE, keep_alive=self._keep_alive)
         if self._rejects_ignore_eos_with_tool_grammar and request.asks_ignore_eos and request.sets_tool_grammar:
             body = orjson.dumps({"error": {"message": "EOG tokens cannot be banned when a grammar is set"}})
             return _json_response(body, status=HTTP_BAD_REQUEST, keep_alive=self._keep_alive)

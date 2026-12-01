@@ -298,15 +298,19 @@ class LocalReplayController:
             )
             output_token_policy = capability.output_token_policy
             observer.on_activity(RunActivity(kind=RunActivityKind.OUTPUT_POLICY_CHOSEN, ignore_eos_probe=capability))
-            tool_choice = await exact_run_tool_choice(
-                request.normalized_base_url,
-                request.endpoint_model,
-                request.client_backend,
-                api_key,
-                output_token_policy=output_token_policy,
-                chosen=tool_choice,
-                prober=self.tool_choice_prober,
-            )
+            try:
+                tool_choice = await exact_run_tool_choice(
+                    request.normalized_base_url,
+                    request.endpoint_model,
+                    request.client_backend,
+                    api_key,
+                    output_token_policy=output_token_policy,
+                    chosen=tool_choice,
+                    prober=self.tool_choice_prober,
+                )
+            except RuntimeError as error:
+                # The probe's refusal names token counts and the policy to use, never the URL.
+                raise EndpointProblem(str(error)) from error
         measurement_path = request.output_dir / MEASUREMENT_BINDING_FILENAME
         created_output_dir = not await asyncio.to_thread(request.output_dir.exists)
         await asyncio.to_thread(write_measurement_binding, measurement_path, binding)
