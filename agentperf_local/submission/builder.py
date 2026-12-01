@@ -346,10 +346,18 @@ def _bound_file(results_dir: Path, filename: str, max_bytes: int, binding: Measu
     return encoded
 
 
+SERVICE_REFUSES_OMLX = "the submission service does not accept oMLX runs yet"
+
+
+def service_accepts(framework: DeploymentFramework) -> bool:
+    """Return whether the submission service accepts runs served by this framework."""
+    return framework != "omlx"
+
+
 def _submission_framework(framework: DeploymentFramework) -> Framework:
     """Return the framework as the submission service names it, or refuse one it does not accept yet."""
     if framework == "omlx":
-        raise ValueError("the submission service does not accept oMLX runs yet")
+        raise ValueError(SERVICE_REFUSES_OMLX)
     return framework
 
 

@@ -10,6 +10,7 @@ import re
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -2160,6 +2161,7 @@ OMLX_VERSION = "0.8.4"
 OMLX_SERVER_SOURCE = """\
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -2179,9 +2181,14 @@ known, _ = parser.parse_known_args()
 if not (model / "config.json").is_file():
     raise SystemExit("the model link does not reach the snapshot")
 settings = json.loads((Path(known.base_path) / "model_settings.json").read_text())
-context = settings["models"][model.name]["max_context_window"]
-raise SystemExit(main(["--port", known.port, "--alias", model.name, "--ctx-size", str(context), "--backend", "omlx"]))
+model_settings = settings["models"][model.name]
+arguments = ["--port", known.port, "--alias", model.name, "--ctx-size", str(model_settings["max_context_window"])]
+# oMLX logs the drafter it attached, unless loading the drafter failed.
+if model_settings["mtp_enabled"] and {drafter_fails!r} not in os.environ:
+    arguments += ["--omlx-drafter-path", str(Path(known.model_dir) / model.name)]
+raise SystemExit(main([*arguments, "--backend", "omlx"]))
 """
+OMLX_DRAFTER_FAILS_ENV = "FIXTURE_OMLX_DRAFTER_FAILS"
 
 
 def _omlx_candidate(speculation_policy: SpeculationPolicy) -> ModelCandidate:
@@ -2197,21 +2204,19 @@ def _omlx_candidate(speculation_policy: SpeculationPolicy) -> ModelCandidate:
     )
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="oMLX runs on macOS only; the fixture install uses a shebang")
-@pytest.mark.parametrize(
-    ("speculation_policy", "lightning_mtp"),
-    (("enabled-dspark-draft", True), ("disabled-target-only-baseline", False)),
-)
-def test_omlx_serves_the_verified_snapshot_from_a_private_home(
-    tmp_path: Path, speculation_policy: SpeculationPolicy, lightning_mtp: bool
-) -> None:
-    """oMLX reads the linked snapshot and its context from a new home, which is gone once it stops."""
+def _omlx_plan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, speculation_policy: SpeculationPolicy
+) -> DeploymentPlan:
+    """Plan one oMLX launch of the weights fixture through a stand-in oMLX, with its home under tmp_path."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "temp"))
+    (tmp_path / "temp").mkdir()
     candidate = _omlx_candidate(speculation_policy)
-    snapshot_root = _cached_weights(tmp_path, candidate)
-    source = OMLX_SERVER_SOURCE.format(root=str(REPOSITORY_ROOT), version=OMLX_VERSION)
+    _cached_weights(tmp_path, candidate)
+    source = OMLX_SERVER_SOURCE.format(
+        root=str(REPOSITORY_ROOT), version=OMLX_VERSION, drafter_fails=OMLX_DRAFTER_FAILS_ENV
+    )
     omlx = write_python_executable(tmp_path / "bin" / "omlx", source)
-
-    plan = create_deployment_plan(
+    return create_deployment_plan(
         _hardware("Apple", "Metal", memory_bytes=64 * 1024**3),
         candidate,
         "omlx",
@@ -2222,18 +2227,67 @@ def test_omlx_serves_the_verified_snapshot_from_a_private_home(
         port=_free_port(),
     )
 
+
+@pytest.mark.skipif(sys.platform == "win32", reason="oMLX runs on macOS only; the fixture install uses a shebang")
+@pytest.mark.parametrize(
+    ("speculation_policy", "drafter_fails", "expected_error"),
+    (
+        ("enabled-dspark-draft", False, None),
+        ("disabled-target-only-baseline", False, None),
+        ("enabled-dspark-draft", True, "did not attach the recipe's Lightning MTP drafter"),
+    ),
+    ids=("drafting", "target-only", "drafter-failed"),
+)
+def test_omlx_serves_the_verified_snapshot_from_a_private_home(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    speculation_policy: SpeculationPolicy,
+    drafter_fails: bool,
+    expected_error: str | None,
+) -> None:
+    """oMLX reads the linked snapshot and its context from a new home, which is gone once it stops."""
+    if drafter_fails:
+        monkeypatch.setenv(OMLX_DRAFTER_FAILS_ENV, "1")
+    plan = _omlx_plan(tmp_path, monkeypatch, speculation_policy)
+
     home = plan.omlx_home
     assert home is not None
     assert plan.runtime.version == OMLX_VERSION
     assert plan.accelerator_backend == "metal"
     assert '--model-dir "$OMLX_HOME"/models --base-path "$OMLX_HOME"/base' in plan.server_launch_command
     with start_managed_deployment(plan, tmp_path / "deployment.log") as deployment:
-        assert (home.models_directory / plan.model_alias).resolve() == snapshot_root.resolve()
+        assert (home.models_directory / plan.model_alias).resolve() == plan.model_path.resolve()
         settings = orjson.loads((home.base_directory / "model_settings.json").read_bytes())
-        assert settings["models"][plan.model_alias]["mtp_enabled"] is lightning_mtp
-        # The fixture answers /health with 503 twice after it lists the model, as oMLX does while loading.
+        assert settings["models"][plan.model_alias]["mtp_enabled"] is home.lightning_mtp
+        # The fixture answers /health with 503 twice and logs the load only after, as oMLX does while loading.
         served = wait_for_deployment(deployment, timeout_seconds=MANAGED_TEST_STARTUP_TIMEOUT_SECONDS)
         assert served == PROFILE_CONTEXT_TOKENS
-        verify_gpu_startup(deployment)
+        if expected_error is None:
+            verify_gpu_startup(deployment)
+        else:
+            with pytest.raises(RuntimeError, match=expected_error):
+                verify_gpu_startup(deployment)
     assert not home.root.exists()
-    assert snapshot_root.is_dir()
+    assert plan.model_path.is_dir()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="oMLX runs on macOS only; the fixture install uses a shebang")
+@pytest.mark.parametrize("folder_existed", (False, True), ids=("unstartable-runtime", "home-path-taken"))
+def test_a_failed_omlx_start_removes_only_the_home_it_created(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, folder_existed: bool
+) -> None:
+    """A start that fails leaves no home of its own behind, and never deletes a folder it found."""
+    plan = _omlx_plan(tmp_path, monkeypatch, "enabled-dspark-draft")
+    home = plan.omlx_home
+    assert home is not None
+    if folder_existed:
+        home.root.mkdir()
+        (home.root / "keep").write_text("someone else's")
+    else:
+        plan = replace_fields(plan, command=(str(tmp_path / "missing-omlx"), *plan.command[1:]))
+
+    with pytest.raises(OSError):
+        start_managed_deployment(plan, tmp_path / "deployment.log")
+
+    assert (home.root / "keep").is_file() is folder_existed
+    assert home.root.exists() is folder_existed

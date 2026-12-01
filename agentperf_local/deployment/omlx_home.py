@@ -15,6 +15,8 @@ from pathlib import Path
 import orjson
 from pydantic import BaseModel
 
+from agentperf_local.common.durable_files import NewFile, write_new_file
+from agentperf_local.common.json_records import json_record
 from agentperf_local.common.json_types import JsonObject
 
 OMLX_HOME_PREFIX = "agentperf-omlx-"
@@ -24,6 +26,30 @@ OMLX_MODEL_SETTINGS_FILENAME = "model_settings.json"
 # The model settings format oMLX 0.8.4 writes and reads without a warning.
 OMLX_MODEL_SETTINGS_VERSION = 3
 PRIVATE_DIRECTORY_MODE = 0o700
+
+
+class OmlxModelSettings(BaseModel, frozen=True):
+    """Hold the settings oMLX applies to the one served model.
+
+    Pinning loads the model at startup, and /health answers 503 until it has loaded.
+    oMLX turns Lightning MTP on for a checkpoint with a draft only when the model has
+    no saved settings, so the recipe's choice is written either way.
+    """
+
+    max_context_window: int
+    is_pinned: bool
+    mtp_enabled: bool
+
+    def to_json(self) -> JsonObject:
+        """Return the settings as JSON data."""
+        return json_record(self)
+
+
+class OmlxSettingsFile(BaseModel, frozen=True):
+    """Hold model_settings.json: the format version and each model's settings by id."""
+
+    version: int
+    models: dict[str, OmlxModelSettings]
 
 
 class OmlxHome(BaseModel, frozen=True):
@@ -56,33 +82,30 @@ def omlx_home_for(model_alias: str, *, lightning_mtp: bool) -> OmlxHome:
     return OmlxHome(root=Path(tempfile.gettempdir()) / f"{OMLX_HOME_PREFIX}{model_alias}", lightning_mtp=lightning_mtp)
 
 
-def _model_settings(model_alias: str, context_tokens: int, lightning_mtp: bool) -> JsonObject:
-    """Return the settings of the one served model.
-
-    Pinning loads the model at startup, and /health answers 503 until it has loaded.
-    oMLX turns Lightning MTP on for a checkpoint with a draft only when the model has
-    no saved settings, so the recipe's choice is written either way.
-    """
-    return {
-        "version": OMLX_MODEL_SETTINGS_VERSION,
-        "models": {
-            model_alias: {
-                "max_context_window": context_tokens,
-                "is_pinned": True,
-                "mtp_enabled": lightning_mtp,
-            }
-        },
-    }
-
-
 def create_omlx_home(home: OmlxHome, model_path: Path, model_alias: str, *, context_tokens: int) -> None:
-    """Create the home: a link to the verified snapshot under the alias, and its settings."""
+    """Create the home: a link to the verified snapshot under the alias, and its settings.
+
+    A folder already at the home's path is an error and is left alone. Anything this
+    call created is removed again when a later step fails.
+    """
     home.root.mkdir(mode=PRIVATE_DIRECTORY_MODE)
-    home.models_directory.mkdir(mode=PRIVATE_DIRECTORY_MODE)
-    home.base_directory.mkdir(mode=PRIVATE_DIRECTORY_MODE)
-    (home.models_directory / model_alias).symlink_to(model_path, target_is_directory=True)
-    settings = _model_settings(model_alias, context_tokens, home.lightning_mtp)
-    (home.base_directory / OMLX_MODEL_SETTINGS_FILENAME).write_bytes(orjson.dumps(settings))
+    try:
+        home.models_directory.mkdir(mode=PRIVATE_DIRECTORY_MODE)
+        home.base_directory.mkdir(mode=PRIVATE_DIRECTORY_MODE)
+        (home.models_directory / model_alias).symlink_to(model_path, target_is_directory=True)
+        settings = OmlxSettingsFile(
+            version=OMLX_MODEL_SETTINGS_VERSION,
+            models={
+                model_alias: OmlxModelSettings(
+                    max_context_window=context_tokens, is_pinned=True, mtp_enabled=home.lightning_mtp
+                )
+            },
+        )
+        path = home.base_directory / OMLX_MODEL_SETTINGS_FILENAME
+        write_new_file(NewFile(path=path, data=orjson.dumps(json_record(settings))))
+    except BaseException:
+        remove_omlx_home(home)
+        raise
 
 
 def remove_omlx_home(home: OmlxHome) -> None:

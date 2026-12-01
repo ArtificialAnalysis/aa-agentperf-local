@@ -38,6 +38,9 @@ STARTUP_LINES = {
 }
 SPLASH_STARTUP_LINE = "20:59:43 Kernel policy for GPU family 10 with 20 cores."
 OMLX_STARTUP_LINE = "2026-12-01 19:50:57,119 - omlx.engine_pool - INFO - Loaded model: {alias} (actual: 16.76GB)"
+OMLX_DRAFTER_LINE = (
+    "2026-12-01 19:50:57,113 - omlx.engine.vlm - INFO - DFlash drafter attached to engine: {path} (kind=dspark)"
+)
 # oMLX lists a pinned model before it has loaded it, and /health answers 503 until then.
 # It logs the load as it finishes, so readiness that skips /health finds no load line.
 OMLX_LOADING_HEALTH_CHECKS = 2
@@ -58,6 +61,7 @@ def _handler(
     backend: str,
     honors_ignore_eos: bool,
     refuse_ignore_eos_with_tools: bool,
+    omlx_drafter_path: str | None,
 ) -> type[BaseHTTPRequestHandler]:
     health_checks = 0
 
@@ -86,6 +90,8 @@ def _handler(
                     self.send_error(HTTPStatus.SERVICE_UNAVAILABLE)
                     return
                 if health_checks == OMLX_LOADING_HEALTH_CHECKS + 1:
+                    if omlx_drafter_path is not None:
+                        print(OMLX_DRAFTER_LINE.format(path=omlx_drafter_path), file=sys.stderr, flush=True)
                     print(OMLX_STARTUP_LINE.format(alias=model_alias), file=sys.stderr, flush=True)
                 self._send_json(b'{"status":"healthy"}')
                 return
@@ -134,6 +140,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--backend", default="llama-cpp", choices=("llama-cpp", "sglang", "vllm", "splash", "omlx"))
     parser.add_argument("--token-pool", type=int, default=DEFAULT_SERVED_CONTEXT_TOKENS)
     parser.add_argument("--drop-ignore-eos", action="store_true", help="stop early like a server without ignore_eos")
+    parser.add_argument("--omlx-drafter-path", help="log oMLX's drafter line for this model folder")
     parser.add_argument(
         "--refuse-ignore-eos-with-tools", action="store_true", help="refuse ignore_eos on a request with tools"
     )
@@ -173,6 +180,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             backend,
             not namespace.drop_ignore_eos,
             namespace.refuse_ignore_eos_with_tools,
+            namespace.omlx_drafter_path,
         ),
     )
     try:

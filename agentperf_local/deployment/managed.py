@@ -42,7 +42,7 @@ from agentperf_local.deployment.context_policy import (
     memory_fits,
     resolve_context_tokens,
 )
-from agentperf_local.deployment.endpoint_probes import model_entry, reported_context_tokens
+from agentperf_local.deployment.endpoint_probes import model_entry, reported_context_tokens, server_root
 from agentperf_local.deployment.frameworks import (
     CommandFinder,
     FrameworkExecutable,
@@ -108,6 +108,13 @@ OMLX_HEALTH_PATH = "/health"
 # unless a caller picks the CPU, which oMLX never does, so the logged model load is the
 # evidence, e.g. "Loaded model: <alias> (actual: 16.76GB, ...)".
 OMLX_LOADED_MARKER = "loaded model: "
+# A pinned model that fails to load is logged, and /health still turns ready.
+OMLX_PRELOAD_FAILURE_MARKER = "failed to preload pinned model"
+# With Lightning MTP the engine logs the drafter it attached, by the model's folder,
+# e.g. "DFlash drafter attached to engine: .../models/<alias> (kind=...)"; a drafter
+# that fails to load is logged and leaves the model running without it.
+OMLX_DRAFTER_MARKER = "dflash drafter attached to engine: "
+OMLX_DRAFTER_FAILURE_MARKER = "lightning mtp stays off"
 
 # What most often ends a managed server before it ever answers, named per runtime so a
 # failure points at the right thing to check.
@@ -122,7 +129,7 @@ _EARLY_EXIT_HINTS: dict[DeploymentFramework, str] = {
         "Splash exits when its engine cannot hold the requested context in memory; "
         "close other applications that hold unified memory"
     ),
-    "omlx": "oMLX exits when it cannot load the model; close other applications that hold unified memory",
+    "omlx": "oMLX exits before it serves when a flag or its settings are invalid; a failed model load is logged",
 }
 
 
@@ -234,8 +241,8 @@ class ManagedDeployment:
             _stop_process_group(self.process, self.process_group_id)
         finally:
             self.log_stream.close()
-        if self.plan.omlx_home is not None:
-            remove_omlx_home(self.plan.omlx_home)
+            if self.plan.omlx_home is not None:
+                remove_omlx_home(self.plan.omlx_home)
 
     def __enter__(self) -> ManagedDeployment:
         """Return the running deployment."""
@@ -871,12 +878,18 @@ def start_managed_deployment(plan: DeploymentPlan, log_path: Path) -> ManagedDep
     validate_new_file_paths((log_path,))
     log_path.parent.mkdir(parents=True, exist_ok=True)
     validate_new_file_paths((log_path,))
-    descriptor = os.open(log_path, NEW_FILE_OPEN_FLAGS, PRIVATE_FILE_PERMISSIONS)
+    # Created before the log, so a home that cannot be created leaves nothing behind.
+    if plan.omlx_home is not None:
+        create_omlx_home(plan.omlx_home, plan.model_path, plan.model_alias, context_tokens=plan.context_tokens)
+    try:
+        descriptor = os.open(log_path, NEW_FILE_OPEN_FLAGS, PRIVATE_FILE_PERMISSIONS)
+    except OSError:
+        if plan.omlx_home is not None:
+            remove_omlx_home(plan.omlx_home)
+        raise
     log_stream = os.fdopen(descriptor, "wb")
     environment = {**os.environ, **dict(plan.device_environment)}
     try:
-        if plan.omlx_home is not None:
-            create_omlx_home(plan.omlx_home, plan.model_path, plan.model_alias, context_tokens=plan.context_tokens)
         process = subprocess.Popen(
             plan.command,
             stdin=subprocess.DEVNULL,
@@ -920,7 +933,7 @@ def start_managed_deployment(plan: DeploymentPlan, log_path: Path) -> ManagedDep
 
 def _omlx_model_loaded(client: httpx.Client, deployment: ManagedDeployment) -> bool:
     """Return whether oMLX has loaded its pinned model: /health answers 503 until then."""
-    health_url = f"http://{deployment.plan.host}:{deployment.plan.port}{OMLX_HEALTH_PATH}"
+    health_url = server_root(deployment.plan.base_url) + OMLX_HEALTH_PATH
     try:
         return client.get(health_url).status_code == httpx.codes.OK
     except httpx.HTTPError:
@@ -950,6 +963,10 @@ def wait_for_deployment(deployment: ManagedDeployment, *, timeout_seconds: float
                     )
                     + f" ({_EARLY_EXIT_HINTS[deployment.plan.framework]})"
                 )
+            if deployment.plan.framework == "omlx" and not _omlx_model_loaded(client, deployment):
+                # oMLX lists a pinned model before it has loaded it.
+                time.sleep(READINESS_POLL_SECONDS)
+                continue
             try:
                 response = client.get(models_url)
                 response.raise_for_status()
@@ -959,10 +976,6 @@ def wait_for_deployment(deployment: ManagedDeployment, *, timeout_seconds: float
                 continue
             raw_models = payload.get("data")
             entry = model_entry(raw_models, deployment.plan.model_alias) if isinstance(raw_models, list) else None
-            if entry is not None and deployment.plan.framework == "omlx" and not _omlx_model_loaded(client, deployment):
-                # oMLX lists a pinned model before it has loaded it.
-                time.sleep(READINESS_POLL_SECONDS)
-                continue
             if entry is not None:
                 served_tokens = reported_context_tokens(client, deployment.plan.base_url, entry)
                 if served_tokens is None:
@@ -987,6 +1000,15 @@ def wait_for_deployment(deployment: ManagedDeployment, *, timeout_seconds: float
                 return served_tokens
             time.sleep(READINESS_POLL_SECONDS)
     raise TimeoutError(_log_hint(f"managed {deployment.plan.framework} server did not become ready", log_path))
+
+
+def _require_omlx_drafter(home: OmlxHome, model_alias: str, log: str, log_path: Path) -> None:
+    """Refuse an oMLX server that should draft with Lightning MTP but did not attach its drafter."""
+    if not home.lightning_mtp:
+        return
+    attached = re.search(rf"{re.escape(OMLX_DRAFTER_MARKER)}\S*/{re.escape(model_alias.lower())} ", log)
+    if attached is None or OMLX_DRAFTER_FAILURE_MARKER in log:
+        raise RuntimeError(_log_hint("managed oMLX did not attach the recipe's Lightning MTP drafter", log_path))
 
 
 def verify_gpu_startup(deployment: ManagedDeployment) -> None:
@@ -1034,6 +1056,8 @@ def verify_gpu_startup(deployment: ManagedDeployment) -> None:
             platform_markers = ("rocm", "hipblas", "rocblas", "hip platform", "rocmplatform")
     else:
         failure_markers = ("metal unavailable", "metal is not available", "failed to initialize metal")
+        if deployment.plan.framework == "omlx" and OMLX_PRELOAD_FAILURE_MARKER in log:
+            raise RuntimeError(_log_hint("managed oMLX failed to load the model", log_path))
         if deployment.plan.framework == "splash":
             platform_markers = (SPLASH_METAL_MARKER,)
         elif deployment.plan.framework == "omlx":
@@ -1084,11 +1108,15 @@ def verify_gpu_startup(deployment: ManagedDeployment) -> None:
                 )
             )
         return
-    if deployment.plan.framework in ("splash", "omlx"):
+    if deployment.plan.framework == "splash":
         # Splash exits before readiness unless its engine grants the exact requested
         # context, and readiness has already read that context back from /status.
+        return
+    if deployment.plan.omlx_home is not None:
         # oMLX reports the context limit it enforces as max_model_len, which readiness
         # has read; it grows the KV cache on demand rather than sizing a pool up front.
+        # A recipe that drafts must prove the drafter attached, or it measures the target alone.
+        _require_omlx_drafter(deployment.plan.omlx_home, deployment.plan.model_alias, log, log_path)
         return
     # vLLM likewise sizes its KV cache from free device memory and reports the token capacity
     # it settled on. That capacity must cover one full-context sequence, or long turns fail
@@ -1174,6 +1202,9 @@ def launch_configuration_digest(plan: DeploymentPlan) -> str:
         "device_environment": {name: value for name, value in plan.device_environment},
         "runtime_fingerprint": plan.runtime.fingerprint,
     }
+    if plan.omlx_home is not None:
+        # The settings file, not the command, carries oMLX's drafting choice.
+        configuration["omlx_lightning_mtp"] = plan.omlx_home.lightning_mtp
     return sha256_bytes(orjson.dumps(configuration, option=orjson.OPT_SORT_KEYS))
 
 

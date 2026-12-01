@@ -34,9 +34,9 @@ def generated_whole_budget(finish_reason: str | None, server_output_tokens: int 
 
     A "length" finish is the server saying it hit the cap. A usage count that disagrees
     overrides it; a missing count cannot, because an honoring server that omits usage
-    would otherwise read as one that stopped early. oMLX labels a capped response that
-    holds a parsed tool call "tool_calls"; only its usage count can show that it ran to
-    the cap, so that label needs the count.
+    would otherwise read as one that stopped early. oMLX 0.8.4 can finish a response that
+    ran to the cap and holds a parsed tool call with "tool_calls" (5 of 6 aa-mini turns
+    did); only the usage count can show that such a response ran to the cap.
     """
     if finish_reason == TOOL_CALLS_FINISH_REASON:
         return server_output_tokens is not None and server_output_tokens >= max_tokens
