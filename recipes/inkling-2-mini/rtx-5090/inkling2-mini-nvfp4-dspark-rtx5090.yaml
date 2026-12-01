@@ -1,0 +1,58 @@
+profile_id: inkling2-mini-nvfp4-dspark-rtx5090
+as_of: '2026-12-01'
+model_name: Inkling 2 Mini
+quantization: NVFP4
+model_release_slug: inkling-2-mini
+hf_repository: ggml-org/Inkling-2-Mini-GGUF
+hf_revision: 0bdc580634ceac4c4d921f452777bf44228de9af
+devices:
+- nvidia-cuda
+tool_call_parser: inkling
+reasoning_parser: inkling
+thinking_policy: enabled
+speculation_policy: enabled-dspark-external-draft
+deployment:
+  artifact_kind: gguf-file-set
+  artifacts:
+  - filename: Inkling-2-Mini-NVFP4.gguf
+    sha256: d4fcaf47c7f3efbbe057bcf2e516076b7a517017308284b2032c92851edfbd37
+    size_bytes: 17627963488
+  - filename: Mainline_Support/dspark-Inkling-2-Mini-Q8_0.gguf_file
+    sha256: 3da00cf7c31bbe5662b3c0d373ecf782d74d32ef43990acc158ce60c2add72e0
+    size_bytes: 503889952
+    source_repository: unsloth/Inkling-2-Mini-GGUF
+    source_revision: 8078d149286eec7193795413b9e0643da6d11fa1
+  context_tokens: 65536
+  frameworks:
+  - llama-cpp
+  memory:
+    # The 12 middle layers run three passes, and each pass keeps its own cache, so
+    # these count layer passes: 8 of the 48 are full attention, 40 are 1024-token windows.
+    full_attention_layers: 8
+    full_kv_heads: 8
+    full_kv_head_dimension: 128
+    sliding_attention_layers: 40
+    sliding_kv_heads: 8
+    sliding_kv_head_dimension: 128
+    sliding_cached_tokens: 1536
+    kv_bytes_per_scalar: 2
+    recurrent_state_slots: 1
+    # Short-convolution state of 48 layer passes in 6 slots, one per draft position
+    # plus one (21.94 MiB in the log).
+    constant_state_bytes: 23068672
+    # Peak GPU use over the full replay (21,456 MiB) less the files, KV cache and
+    # state. It holds the compute buffers (1,137 MiB), the draft's KV cache (270 MiB),
+    # layer inputs (72 MiB) and the CUDA context. Context checkpoints stay in host memory.
+    runtime_overhead_bytes: 1944182656
+  model_filename: Inkling-2-Mini-NVFP4.gguf
+  llama_cpp:
+    batch_size: 2048
+    ubatch_size: 512
+    speculative_tokens: 5
+    draft_model_filename: Mainline_Support/dspark-Inkling-2-Mini-Q8_0.gguf_file
+    target_backend_sampling: false
+    draft_backend_sampling: false
+    flash_attention: true
+    disable_fit: true
+    # b12828 fixes the Inkling 2 graph (#33186); DSpark drafting arrived in b12720.
+    minimum_build: 12828

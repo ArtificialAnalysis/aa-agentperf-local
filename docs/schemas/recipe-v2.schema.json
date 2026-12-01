@@ -428,7 +428,7 @@
           },
           "additionalProperties": {
             "type": "string",
-            "pattern": "^(?:[0-9]+\\.[0-9]+\\.[0-9]+|[0-9]+\\.[0-9]+\\.dev[0-9]+\\+g[0-9a-f]{7,40})$"
+            "pattern": "^(?:[0-9]+\\.[0-9]+\\.[0-9]+|[0-9]+\\.[0-9]+\\.dev[0-9]+\\+g[0-9a-f]{7,40}(?:\\.cu[0-9]+)?)$"
           }
         },
         "moe_runner_backend": {
@@ -511,6 +511,7 @@
             "gemma4",
             "glm45",
             "gpt-oss",
+            "inkling",
             "lfm2",
             "qwen3_coder",
             "qwen3_xml"
@@ -520,6 +521,7 @@
           "enum": [
             "gemma4",
             "gpt-oss",
+            "inkling",
             "nemotron_v3",
             "qwen3"
           ]

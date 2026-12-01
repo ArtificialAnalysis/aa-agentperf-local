@@ -31,9 +31,13 @@ REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 MODEL_RELEASE_SLUG = re.compile(MODEL_RELEASE_SLUG_PATTERN)
 RELEASE_VERSION_PARTS = 3
 # A development build is pinned by its exact version string, such as 0.1.dev20073+g8e685d198:
-# a base version, a commit count, and the abbreviated commit it was built from.
-DEVELOPMENT_BUILD_PATTERN = re.compile(r"^\d+\.\d+\.dev\d+\+g[0-9a-f]{7,40}$")
+# a base version, a commit count, and the abbreviated commit it was built from. A CUDA build
+# may add its toolkit, as vLLM's Inkling image reports 0.1.dev25855+g7cb5dae22.cu130.
+DEVELOPMENT_BUILD_PATTERN = re.compile(r"^\d+\.\d+\.dev\d+\+g[0-9a-f]{7,40}(?:\.cu\d+)?$")
 ARTIFACT_PATH_SEGMENT_PATTERN = re.compile(r"^[A-Za-z0-9_](?:[A-Za-z0-9._+-]*[A-Za-z0-9_])?$")
+# Unsloth publishes GGUF files for mainline llama.cpp as .gguf_file, so that tools that
+# list its repository do not mix them with its own layout. llama.cpp reads either name.
+GGUF_SUFFIXES = (".gguf", ".gguf_file")
 # Recipes live at recipes/<model_release_slug>/<hardware>/<profile_id>.yaml.
 # libyaml's loader parses the recipes about four times faster; the pure-Python one is the fallback.
 _YAML_SAFE_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
@@ -43,10 +47,10 @@ RECIPES_README = "README.md"
 # source checkout has no copy, so it reads the folder at the repository root.
 _PACKAGED_RECIPES_ROOT = PACKAGE_DATA_ROOT / "recipes"
 BUNDLED_RECIPES_ROOT = _PACKAGED_RECIPES_ROOT if _PACKAGED_RECIPES_ROOT.is_dir() else PACKAGE_ROOT.parent / "recipes"
-BUNDLED_RECIPES_DIGEST = "sha256:bf30d63efc6982559671017bccea667c93cd50aa83bf777c0c7faeba8e9440ea"
+BUNDLED_RECIPES_DIGEST = "sha256:1d9124a4453eacb6fd55f115b27fd81eda65c45ecfc682ceccf71bb571901b2c"
 
-type ToolCallParser = Literal["gemma4", "glm45", "gpt-oss", "lfm2", "qwen3_coder", "qwen3_xml"]
-type ReasoningParser = Literal["gemma4", "gpt-oss", "nemotron_v3", "qwen3"]
+type ToolCallParser = Literal["gemma4", "glm45", "gpt-oss", "inkling", "lfm2", "qwen3_coder", "qwen3_xml"]
+type ReasoningParser = Literal["gemma4", "gpt-oss", "inkling", "nemotron_v3", "qwen3"]
 type ThinkingPolicy = Literal["disabled", "enabled", "enabled-medium-candidate"]
 type SpeculationPolicy = Literal[
     "disabled-target-only-baseline",
@@ -79,7 +83,7 @@ type MoeRunnerBackend = Literal["flashinfer_cutlass"]
 DEPLOYMENT_FRAMEWORK_ORDER: tuple[DeploymentFramework, ...] = ("llama-cpp", "sglang", "vllm", "splash")
 DEVICE_IDS: tuple[DeviceId, ...] = ("nvidia-cuda", "amd-rocm", "apple-silicon")
 MOE_RUNNER_BACKENDS: tuple[MoeRunnerBackend, ...] = ("flashinfer_cutlass",)
-REASONING_PARSERS: tuple[ReasoningParser, ...] = ("gemma4", "gpt-oss", "nemotron_v3", "qwen3")
+REASONING_PARSERS: tuple[ReasoningParser, ...] = ("gemma4", "gpt-oss", "inkling", "nemotron_v3", "qwen3")
 THINKING_POLICIES: tuple[ThinkingPolicy, ...] = ("disabled", "enabled", "enabled-medium-candidate")
 # The speculative decoding method each policy uses; the target-only baseline uses none.
 SPECULATION_METHODS: dict[SpeculationPolicy, str | None] = {
@@ -102,7 +106,15 @@ SPECULATION_POLICIES: tuple[SpeculationPolicy, ...] = (
     "enabled-dspark-draft",
     "enabled-vllm-external-draft",
 )
-TOOL_CALL_PARSERS: tuple[ToolCallParser, ...] = ("gemma4", "glm45", "gpt-oss", "lfm2", "qwen3_coder", "qwen3_xml")
+TOOL_CALL_PARSERS: tuple[ToolCallParser, ...] = (
+    "gemma4",
+    "glm45",
+    "gpt-oss",
+    "inkling",
+    "lfm2",
+    "qwen3_coder",
+    "qwen3_xml",
+)
 ARTIFACT_KINDS: tuple[ArtifactKind, ...] = (
     "gguf-single-file",
     "gguf-file-set",
@@ -452,8 +464,8 @@ class ModelDeployment(BaseModel, frozen=True):
         if self.artifact_kind in ("gguf-single-file", "gguf-file-set"):
             if self.artifact_kind == "gguf-single-file" and len(self.artifacts) != 1:
                 raise ValueError("a GGUF recipe must pin exactly one .gguf file")
-            if not all(filename.endswith(".gguf") for filename in filenames):
-                raise ValueError("a GGUF recipe must pin only .gguf files")
+            if not all(filename.endswith(GGUF_SUFFIXES) for filename in filenames):
+                raise ValueError("a GGUF recipe must pin only .gguf or .gguf_file files")
             if self.frameworks != ("llama-cpp",):
                 raise ValueError("a GGUF recipe is served by llama.cpp alone")
             if self.artifact_kind == "gguf-file-set" and self.model_filename is None:

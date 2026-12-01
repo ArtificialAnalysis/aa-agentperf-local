@@ -48,7 +48,7 @@ def test_loads_recipes_as_typed_records_in_path_order() -> None:
     """Expose the exact pilot intent without promoting its trust state."""
     catalog = load_model_catalog(CATALOG_PATH)
 
-    assert catalog.as_of == "2026-10-15"
+    assert catalog.as_of == "2026-12-01"
     # Recipes load in recipes/<model_release_slug>/<hardware>/ order, and "any" sorts first within a model.
     assert [(model.profile_id, model.hf_revision) for model in catalog.models] == [
         ("gemma4-12b-it-q4-0", "29d097773436b69ff9feafd636ab4cf873786537"),
@@ -60,6 +60,9 @@ def test_loads_recipes_as_typed_records_in_path_order() -> None:
         ("gemma4-26b-a4b-q4-k-m-mtp-strix-halo", "c099eb48e663fd284577b04978a94ffccb261841"),
         ("gemma4-31b-it-nvfp4-dgx-spark", "4135a98a9b728a548947683219633b25682223ac"),
         ("gpt-oss-120b-mxfp4", "b5c939de8f754692c1647ca79fbf85e8c1e70f8a"),
+        ("inkling2-mini-nvfp4-dspark-dgx-spark", "fcd43a4241eb71e9f56f5f4d4bb125438cc613d9"),
+        ("inkling2-mini-nvfp4-dspark-m5-pro", "0bdc580634ceac4c4d921f452777bf44228de9af"),
+        ("inkling2-mini-nvfp4-dspark-rtx5090", "0bdc580634ceac4c4d921f452777bf44228de9af"),
         ("lfm25-24b-a2b-qad-q4-0-dgx-spark", "0912d33141f77e10705345a6732bfd83f0252fdc"),
         ("lfm25-24b-a2b-qad-q4-0-m5-pro", "0912d33141f77e10705345a6732bfd83f0252fdc"),
         ("lfm25-24b-a2b-qad-q4-0-rtx5090", "0912d33141f77e10705345a6732bfd83f0252fdc"),
@@ -110,7 +113,7 @@ def test_loads_recipes_as_typed_records_in_path_order() -> None:
     assert qwen_weights.deployment.runtime_version_for("vllm") == "0.28.0"
     assert qwen_weights.deployment.vllm is not None
     dgx_spark = [model for model in catalog.models if model.profile_id.endswith("dgx-spark")]
-    assert len(dgx_spark) == 12
+    assert len(dgx_spark) == 13
     for candidate in dgx_spark:
         assert candidate.deployment.context_tokens == 65536
     # LFM2.5 24B A2B, Ling 3.0 flash and the Qwen3.8 27B Q4 recipe are the DGX Spark recipes that llama.cpp
