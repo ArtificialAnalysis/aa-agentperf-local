@@ -2183,12 +2183,14 @@ if not (model / "config.json").is_file():
 settings = json.loads((Path(known.base_path) / "model_settings.json").read_text())
 model_settings = settings["models"][model.name]
 arguments = ["--port", known.port, "--alias", model.name, "--ctx-size", str(model_settings["max_context_window"])]
-# oMLX logs the drafter it attached, unless loading the drafter failed.
-if model_settings["mtp_enabled"] and {drafter_fails!r} not in os.environ:
+# oMLX logs the drafter it attached, unless loading the drafter failed; a broken oMLX may attach one anyway.
+drafting = model_settings["mtp_enabled"] != ({drafter_fault!r} in os.environ)
+if drafting:
     arguments += ["--omlx-drafter-path", str(Path(known.model_dir) / model.name)]
 raise SystemExit(main([*arguments, "--backend", "omlx"]))
 """
-OMLX_DRAFTER_FAILS_ENV = "FIXTURE_OMLX_DRAFTER_FAILS"
+# Set, it flips the stand-in's drafting away from what the settings ask for.
+OMLX_DRAFTER_FAULT_ENV = "FIXTURE_OMLX_DRAFTER_FAULT"
 
 
 def _omlx_candidate(speculation_policy: SpeculationPolicy) -> ModelCandidate:
@@ -2208,12 +2210,13 @@ def _omlx_plan(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, speculation_policy: SpeculationPolicy
 ) -> DeploymentPlan:
     """Plan one oMLX launch of the weights fixture through a stand-in oMLX, with its home under tmp_path."""
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "temp"))
-    (tmp_path / "temp").mkdir()
+    # A space in the temp folder, as a user's TMPDIR may hold, must not hide the drafter line.
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "temp dir"))
+    (tmp_path / "temp dir").mkdir()
     candidate = _omlx_candidate(speculation_policy)
     _cached_weights(tmp_path, candidate)
     source = OMLX_SERVER_SOURCE.format(
-        root=str(REPOSITORY_ROOT), version=OMLX_VERSION, drafter_fails=OMLX_DRAFTER_FAILS_ENV
+        root=str(REPOSITORY_ROOT), version=OMLX_VERSION, drafter_fault=OMLX_DRAFTER_FAULT_ENV
     )
     omlx = write_python_executable(tmp_path / "bin" / "omlx", source)
     return create_deployment_plan(
@@ -2230,24 +2233,25 @@ def _omlx_plan(
 
 @pytest.mark.skipif(sys.platform == "win32", reason="oMLX runs on macOS only; the fixture install uses a shebang")
 @pytest.mark.parametrize(
-    ("speculation_policy", "drafter_fails", "expected_error"),
+    ("speculation_policy", "drafter_fault", "expected_error"),
     (
         ("enabled-dspark-draft", False, None),
         ("disabled-target-only-baseline", False, None),
         ("enabled-dspark-draft", True, "did not attach the recipe's Lightning MTP drafter"),
+        ("disabled-target-only-baseline", True, "attached a drafter the recipe does not use"),
     ),
-    ids=("drafting", "target-only", "drafter-failed"),
+    ids=("drafting", "target-only", "drafter-failed", "unwanted-drafter"),
 )
 def test_omlx_serves_the_verified_snapshot_from_a_private_home(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     speculation_policy: SpeculationPolicy,
-    drafter_fails: bool,
+    drafter_fault: bool,
     expected_error: str | None,
 ) -> None:
     """oMLX reads the linked snapshot and its context from a new home, which is gone once it stops."""
-    if drafter_fails:
-        monkeypatch.setenv(OMLX_DRAFTER_FAILS_ENV, "1")
+    if drafter_fault:
+        monkeypatch.setenv(OMLX_DRAFTER_FAULT_ENV, "1")
     plan = _omlx_plan(tmp_path, monkeypatch, speculation_policy)
 
     home = plan.omlx_home

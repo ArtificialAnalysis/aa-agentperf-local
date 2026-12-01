@@ -883,7 +883,7 @@ def start_managed_deployment(plan: DeploymentPlan, log_path: Path) -> ManagedDep
         create_omlx_home(plan.omlx_home, plan.model_path, plan.model_alias, context_tokens=plan.context_tokens)
     try:
         descriptor = os.open(log_path, NEW_FILE_OPEN_FLAGS, PRIVATE_FILE_PERMISSIONS)
-    except OSError:
+    except BaseException:
         if plan.omlx_home is not None:
             remove_omlx_home(plan.omlx_home)
         raise
@@ -899,7 +899,7 @@ def start_managed_deployment(plan: DeploymentPlan, log_path: Path) -> ManagedDep
             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0,
             env=environment,
         )
-    except OSError:
+    except BaseException:
         _discard_failed_start(plan, log_stream, log_path)
         raise
     if sys.platform == "win32":
@@ -1003,12 +1003,15 @@ def wait_for_deployment(deployment: ManagedDeployment, *, timeout_seconds: float
 
 
 def _require_omlx_drafter(home: OmlxHome, model_alias: str, log: str, log_path: Path) -> None:
-    """Refuse an oMLX server that should draft with Lightning MTP but did not attach its drafter."""
-    if not home.lightning_mtp:
-        return
-    attached = re.search(rf"{re.escape(OMLX_DRAFTER_MARKER)}\S*/{re.escape(model_alias.lower())} ", log)
-    if attached is None or OMLX_DRAFTER_FAILURE_MARKER in log:
+    """Refuse an oMLX server whose Lightning MTP drafting does not match the recipe's choice.
+
+    The drafter line names the model folder, whose path may hold spaces, then "(kind=".
+    """
+    attached = re.search(rf"{re.escape(OMLX_DRAFTER_MARKER)}[^\n]*/{re.escape(model_alias.lower())} \(kind=", log)
+    if home.lightning_mtp and (attached is None or OMLX_DRAFTER_FAILURE_MARKER in log):
         raise RuntimeError(_log_hint("managed oMLX did not attach the recipe's Lightning MTP drafter", log_path))
+    if not home.lightning_mtp and attached is not None:
+        raise RuntimeError(_log_hint("managed oMLX attached a drafter the recipe does not use", log_path))
 
 
 def verify_gpu_startup(deployment: ManagedDeployment) -> None:

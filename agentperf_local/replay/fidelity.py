@@ -36,10 +36,11 @@ def generated_whole_budget(finish_reason: str | None, server_output_tokens: int 
     overrides it; a missing count cannot, because an honoring server that omits usage
     would otherwise read as one that stopped early. oMLX 0.8.4 can finish a response that
     ran to the cap and holds a parsed tool call with "tool_calls" (5 of 6 aa-mini turns
-    did); only the usage count can show that such a response ran to the cap.
+    did); only the usage count can show that such a response ran to the cap, so it must
+    equal the cap: a larger count is a miscount, not proof.
     """
     if finish_reason == TOOL_CALLS_FINISH_REASON:
-        return server_output_tokens is not None and server_output_tokens >= max_tokens
+        return server_output_tokens == max_tokens
     if finish_reason != LENGTH_FINISH_REASON:
         return False
     return server_output_tokens is None or server_output_tokens >= max_tokens
@@ -160,9 +161,10 @@ def _truncated_by_output_cap(finish_reason: str | None, observed_actions: int, o
     is measuring the cap, not a transport defect. On the streamed path the server hands
     back exactly the argument text emitted before the cut, so the arguments of such an
     action never parse; that is the same event, not a second defect. A "length" finish
-    that stops under the cap is a different thing and stays a mismatch.
+    that stops under the cap is a different thing and stays a mismatch. oMLX can label
+    the same capped action "tool_calls".
     """
-    return output_capped and observed_actions > 0 and finish_reason == LENGTH_FINISH_REASON
+    return output_capped and observed_actions > 0 and finish_reason in (LENGTH_FINISH_REASON, TOOL_CALLS_FINISH_REASON)
 
 
 def evaluate_tool_fidelity(

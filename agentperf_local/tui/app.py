@@ -319,6 +319,8 @@ CUSTOM_ENDPOINT_DETAIL = (
 SUBMIT_CHECKBOX_LABEL = "Submit results to Artificial Analysis (optional)"
 # The panel shows the notice whose version the submission records, word for word.
 SUBMIT_NOTICE = PRIVACY_NOTICE
+# The submission service names the frameworks it accepts; a run on another one stays local.
+SUBMIT_UNSUPPORTED_NOTE = f"{SERVICE_REFUSES_OMLX[:1].upper()}{SERVICE_REFUSES_OMLX[1:]}."
 # An attached run needs a description of the server, which only the command line collects.
 SUBMIT_ATTACHED_NOTE = (
     "To submit a run on your own server, use the command line:\n"
@@ -2088,7 +2090,7 @@ class AgentPerfLocalApp(App[TuiOutcome]):
         if managed:
             notice.update(SUBMIT_NOTICE)
         else:
-            notice.update(SUBMIT_ATTACHED_NOTE if deployment is None else f"{SERVICE_REFUSES_OMLX.capitalize()}.")
+            notice.update(SUBMIT_ATTACHED_NOTE if deployment is None else SUBMIT_UNSUPPORTED_NOTE)
         self.workers.cancel_group(self, "revision")
         if enabled and managed and self.request is not None and self._submit_key() is not None:
             self.check_revision_allowlist(self.request)
