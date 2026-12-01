@@ -410,17 +410,26 @@ def _require_llama_cpp_build(minimum_build: int, version: str) -> None:
         )
 
 
+class InstalledRuntime(BaseModel, frozen=True):
+    """Pair the installed framework command with the identity it reported."""
+
+    executable: FrameworkExecutable
+    identity: FrameworkIdentity
+
+
 def require_installed_runtime(
     deployment: ModelDeployment,
     framework: DeploymentFramework,
     *,
     command_finder: CommandFinder = find_executable,
-) -> None:
-    """Refuse a missing runtime, or one this recipe refuses, before its model is downloaded."""
+) -> InstalledRuntime:
+    """Return the installed runtime, or refuse one that is missing or that this recipe refuses."""
     executable = resolve_framework_executable(framework, command_finder=command_finder)
     if executable is None:
         raise ValueError(installation_hint(framework))
-    require_supported_runtime(deployment, framework_identity(executable), framework)
+    identity = framework_identity(executable)
+    require_supported_runtime(deployment, identity, framework)
+    return InstalledRuntime(executable=executable, identity=identity)
 
 
 def require_supported_runtime(

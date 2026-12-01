@@ -48,12 +48,9 @@ from agentperf_local.deployment.frameworks import (
     FrameworkIdentity,
     available_accelerator_memory,
     find_executable,
-    framework_identity,
     framework_supported,
-    installation_hint,
     platform_device_id,
-    require_supported_runtime,
-    resolve_framework_executable,
+    require_installed_runtime,
 )
 from agentperf_local.deployment.launch_command import LocalPath, render_launch_command
 from agentperf_local.deployment.model_cache import VerifiedArtifact, VerifiedDeployment
@@ -751,11 +748,11 @@ def create_deployment_plan(
     if not memory_fits(available_memory_bytes, minimum_memory_bytes):
         raise ValueError(f"managed deployment requires at least {minimum_memory_bytes} bytes of accelerator memory")
     _require_unchanged_artifacts(artifacts, deployment)
-    executable = resolve_framework_executable(framework, command_finder=command_finder)
-    if executable is None:
-        raise ValueError(installation_hint(framework))
-    runtime = framework_identity(executable)
-    require_supported_runtime(deployment, runtime, framework)
+    # Checked again here, though managed-run checked before its download: the runtime
+    # may have changed during an hour-long download, and the plan records this one.
+    installed = require_installed_runtime(deployment, framework, command_finder=command_finder)
+    executable = installed.executable
+    runtime = installed.identity
     nonce = alias_nonce if alias_nonce is not None else secrets.token_hex(DEPLOYMENT_ALIAS_NONCE_BYTES)
     if not nonce or not nonce.isascii() or not nonce.isalnum():
         raise ValueError("managed deployment alias nonce must be non-empty ASCII letters and digits")
