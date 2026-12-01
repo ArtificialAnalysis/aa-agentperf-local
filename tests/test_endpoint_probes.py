@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -12,6 +13,7 @@ from agentperf_local.cli import main
 from agentperf_local.deployment.endpoint_probes import (
     IGNORE_EOS_PROBE_OUTPUT_TOKENS,
     OLLAMA_RECORDED_POLICY_WARNING,
+    TOOL_CHOICE_PROBE_TOOL,
     IgnoreEosSupport,
     is_ollama_endpoint,
     probe_grammar_free_tool_choice,
@@ -19,6 +21,7 @@ from agentperf_local.deployment.endpoint_probes import (
     probe_served_context_tokens,
 )
 from agentperf_local.provenance.context import ContextObservationReason
+from agentperf_local.workload.schema import ToolDefinition
 from tests.localhost_sse import SSE_OK_RESPONSE, LocalSseServer
 from tests.replay_workload import write_replay_workload
 
@@ -79,29 +82,35 @@ async def test_probe_reads_ignore_eos_support_and_binds_the_policy(
 
 
 @pytest.mark.parametrize(
-    ("rejects_tool_grammar", "none_prompt_tokens", "expected_choice", "expected_requests"),
+    ("rejects_tool_grammar", "none_breaks", "expected_choice"),
     (
-        pytest.param(False, None, None, 1, id="no-grammar-conflict"),
-        pytest.param(True, None, "none", 3, id="llama-cpp-grammar"),
-        pytest.param(True, 4, None, 3, id="none-changes-prompt"),
+        pytest.param(False, None, None, id="no-grammar-conflict"),
+        pytest.param(True, None, "none", id="llama-cpp-grammar"),
+        pytest.param(True, "prompt", None, id="none-changes-prompt"),
+        pytest.param(True, "length", None, id="none-stops-short"),
     ),
 )
 async def test_tool_choice_none_is_used_only_when_it_alone_serves_an_exact_tool_turn(
-    rejects_tool_grammar: bool,
-    none_prompt_tokens: int | None,
-    expected_choice: str | None,
-    expected_requests: int,
+    rejects_tool_grammar: bool, none_breaks: Literal["prompt", "length"] | None, expected_choice: str | None
 ) -> None:
-    """tool_choice none replaces the server default only when the default refuses and the prompt stays the same."""
+    """tool_choice none replaces the default only when the default refuses and none keeps the turn the same.
+
+    A refusal that tool_choice none cannot rescue raises before the run, since every turn with tools would fail.
+    """
     async with LocalSseServer(
         (SSE_OK_RESPONSE,),
         rejects_ignore_eos_with_tool_grammar=rejects_tool_grammar,
-        tool_choice_none_prompt_tokens=none_prompt_tokens,
+        tool_choice_none_breaks=none_breaks,
     ) as stub:
-        choice = await probe_grammar_free_tool_choice(stub.base_url, MODEL, "python")
+        if rejects_tool_grammar and expected_choice is None:
+            with pytest.raises(RuntimeError, match="use the recorded output-token policy"):
+                await probe_grammar_free_tool_choice(stub.base_url, MODEL, "python")
+        else:
+            assert await probe_grammar_free_tool_choice(stub.base_url, MODEL, "python") == expected_choice
 
-    assert choice == expected_choice
-    assert len(stub.requests) == expected_requests
+    # The refusal check and the prompt count take one token; only tool_choice none runs the whole budget.
+    expected_budgets = [1, 1, IGNORE_EOS_PROBE_OUTPUT_TOKENS] if rejects_tool_grammar else [1]
+    assert [request.body_json and request.body_json.get("max_tokens") for request in stub.requests] == expected_budgets
     assert all(request.body_json is not None and request.body_json.get("tools") for request in stub.requests)
 
 
@@ -215,7 +224,9 @@ async def test_attached_run_sends_tool_choice_none_to_a_server_that_refuses_a_to
     tmp_path: Path, capsys: pytest.CaptureFixture[str], tool_choice_args: tuple[str, ...], expected_note: bool
 ) -> None:
     """An attached llama.cpp server from b12489 keeps the exact policy through tool_choice none."""
-    manifest_path = write_replay_workload(tmp_path / "workload", name="Tool grammar test")
+    manifest_path = write_replay_workload(
+        tmp_path / "workload", name="Tool grammar test", tools=(ToolDefinition(definition=TOOL_CHOICE_PROBE_TOOL),)
+    )
     output_dir = tmp_path / "results"
 
     async with LocalSseServer((SSE_OK_RESPONSE,), rejects_ignore_eos_with_tool_grammar=True) as server:
@@ -239,8 +250,9 @@ async def test_attached_run_sends_tool_choice_none_to_a_server_that_refuses_a_to
     captured = capsys.readouterr()
     assert status == 0, captured.err
     assert ("sending tool_choice none" in captured.err) is expected_note
-    # The replay's turn is the last request; it keeps ignore_eos and sends tool_choice none.
+    # The replay's turn is the last request; it offers its tool, keeps ignore_eos and sends tool_choice none.
     turn = server.requests[-1]
+    assert turn.body_json is not None and turn.body_json.get("tools")
     assert turn.asks_ignore_eos
     assert turn.asks_tool_choice_none
 

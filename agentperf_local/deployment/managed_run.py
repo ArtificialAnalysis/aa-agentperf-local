@@ -26,7 +26,7 @@ from agentperf_local.deployment.catalog import DeploymentFramework, ModelCandida
 from agentperf_local.deployment.endpoint_probes import (
     ContextProbeResult,
     IgnoreEosProbeResult,
-    probe_grammar_free_tool_choice,
+    exact_run_tool_choice,
     probe_ignore_eos,
     require_measurable_exact_policy,
 )
@@ -213,9 +213,11 @@ async def _managed_tool_choice(
     """
     if plan.framework == "vllm":
         return "none"
-    if plan.framework == "llama-cpp" and output_token_policy == "exact":
-        return await probe_grammar_free_tool_choice(plan.base_url, plan.model_alias, client_backend)
-    return None
+    if plan.framework != "llama-cpp":
+        return None
+    return await exact_run_tool_choice(
+        plan.base_url, plan.model_alias, client_backend, None, output_token_policy=output_token_policy, chosen=None
+    )
 
 
 def discard_unfinished_output(binding_path: Path, output_dir: Path, *, created_output_dir: bool) -> None:

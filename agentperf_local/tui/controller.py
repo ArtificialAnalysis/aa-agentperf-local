@@ -22,8 +22,8 @@ from agentperf_local.deployment.context_policy import (
 from agentperf_local.deployment.endpoint_probes import (
     ContextProbeResult,
     IgnoreEosProbeResult,
+    exact_run_tool_choice,
     is_ollama_endpoint,
-    probe_grammar_free_tool_choice,
     probe_ignore_eos,
     probe_served_context_tokens,
 )
@@ -211,9 +211,6 @@ class LocalReplayController:
         probe_ignore_eos
     )
     ollama_detector: Callable[[str, SecretStr | None], bool] = is_ollama_endpoint
-    tool_choice_prober: Callable[[str, str, ClientBackend, SecretStr | None], Awaitable[ToolChoice | None]] = (
-        probe_grammar_free_tool_choice
-    )
 
     def preflight(self, request: ReplayRequest) -> ReplayPreflight:
         """Validate the manifest and fresh artifact destinations."""
@@ -292,22 +289,20 @@ class LocalReplayController:
             output_token_policy = "recorded"
             observer.on_activity(RunActivity(kind=RunActivityKind.OUTPUT_POLICY_CHOSEN, ollama_endpoint=True))
         else:
+            api_key = None if request.api_key_env is None else require_api_key_value(request.api_key_env)
             capability = await self.ignore_eos_prober(
-                request.normalized_base_url,
-                request.endpoint_model,
-                request.client_backend,
-                None if request.api_key_env is None else require_api_key_value(request.api_key_env),
+                request.normalized_base_url, request.endpoint_model, request.client_backend, api_key
             )
             output_token_policy = capability.output_token_policy
             observer.on_activity(RunActivity(kind=RunActivityKind.OUTPUT_POLICY_CHOSEN, ignore_eos_probe=capability))
-            # A tool_choice the user picked stays; otherwise the server decides.
-            if output_token_policy == "exact" and tool_choice is None:
-                tool_choice = await self.tool_choice_prober(
-                    request.normalized_base_url,
-                    request.endpoint_model,
-                    request.client_backend,
-                    None if request.api_key_env is None else require_api_key_value(request.api_key_env),
-                )
+            tool_choice = await exact_run_tool_choice(
+                request.normalized_base_url,
+                request.endpoint_model,
+                request.client_backend,
+                api_key,
+                output_token_policy=output_token_policy,
+                chosen=tool_choice,
+            )
         measurement_path = request.output_dir / MEASUREMENT_BINDING_FILENAME
         created_output_dir = not await asyncio.to_thread(request.output_dir.exists)
         await asyncio.to_thread(write_measurement_binding, measurement_path, binding)

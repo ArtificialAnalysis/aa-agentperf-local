@@ -68,8 +68,8 @@ from agentperf_local.deployment.endpoint_probes import (
     OLLAMA_RECORDED_POLICY_WARNING,
     IgnoreEosProbeResult,
     IgnoreEosSupport,
+    exact_run_tool_choice,
     is_ollama_endpoint,
-    probe_grammar_free_tool_choice,
     probe_ignore_eos,
     probe_served_context_tokens,
     require_measurable_exact_policy,
@@ -400,12 +400,17 @@ def _warn_non_comparable_context(run_context: RunContextFacts) -> None:
     )
 
 
-async def _grammar_free_tool_choice(config: RunConfig) -> ToolChoice | None:
-    """Return tool_choice none when only it lets this server run an exact turn with tools, and say so."""
-    choice = await probe_grammar_free_tool_choice(
-        config.base_url, config.model, config.client_backend, api_key=config.api_key
+async def _exact_run_tool_choice(config: RunConfig) -> ToolChoice | None:
+    """Return the tool_choice this exact run sends, and say when the server needs tool_choice none."""
+    choice = await exact_run_tool_choice(
+        config.base_url,
+        config.model,
+        config.client_backend,
+        config.api_key,
+        output_token_policy=config.output_token_policy,
+        chosen=config.tool_choice,
     )
-    if choice is not None:
+    if choice != config.tool_choice:
         print(
             "note: the server refuses ignore_eos on a request whose tools set a grammar; "
             f"sending tool_choice {choice}, which keeps the prompt the same",
@@ -509,9 +514,7 @@ def run_command(namespace: argparse.Namespace) -> int:
         )
         require_measurable_exact_policy(capability)
         _warn_undetermined_ignore_eos(capability)
-        # A --tool-choice the user passed stays; otherwise the server decides.
-        if config.tool_choice is None:
-            config = replace_fields(config, tool_choice=asyncio.run(_grammar_free_tool_choice(config)))
+        config = replace_fields(config, tool_choice=asyncio.run(_exact_run_tool_choice(config)))
     progress = read_boolean(namespace, "progress")
     observer = _CliManagedObserver(
         progress=(

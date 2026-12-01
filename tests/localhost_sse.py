@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+from typing import Literal
 
 import orjson
 from pydantic import BaseModel
@@ -42,11 +44,7 @@ class CapturedRequest(BaseModel, frozen=True):
     @property
     def sets_tool_grammar(self) -> bool:
         """Return whether this request offers tools without tool_choice none, so llama.cpp builds a grammar."""
-        return (
-            self.body_json is not None
-            and bool(self.body_json.get("tools"))
-            and self.body_json.get("tool_choice") != "none"
-        )
+        return self.body_json is not None and bool(self.body_json.get("tools")) and not self.asks_tool_choice_none
 
     @property
     def asks_tool_choice_none(self) -> bool:
@@ -73,7 +71,7 @@ class LocalSseServer:
         honours_ignore_eos: bool = True,
         rejects_ignore_eos: bool = False,
         rejects_ignore_eos_with_tool_grammar: bool = False,
-        tool_choice_none_prompt_tokens: int | None = None,
+        tool_choice_none_breaks: Literal["prompt", "length"] | None = None,
         answers_as_ollama: bool = False,
         answers_ollama_version_only: bool = False,
         ollama_trickle_seconds: float = 0.0,
@@ -83,10 +81,11 @@ class LocalSseServer:
         # strict gateway refuses any request that carries the field.
         self._honours_ignore_eos = honours_ignore_eos
         self._rejects_ignore_eos = rejects_ignore_eos
-        # llama.cpp from b12489 refuses ignore_eos when tools set a grammar. A template that
-        # renders tool_choice none differently reports another prompt length.
+        # llama.cpp from b12489 refuses ignore_eos when tools set a grammar. tool_choice none
+        # can break the rescue: a template may render it with another prompt length, or a
+        # server may stop early under it.
         self._rejects_ignore_eos_with_tool_grammar = rejects_ignore_eos_with_tool_grammar
-        self._tool_choice_none_prompt_tokens = tool_choice_none_prompt_tokens
+        self._tool_choice_none_breaks = tool_choice_none_breaks
         # Ollama answers both identity paths; an impostor answers /api/version alone.
         self._answers_as_ollama = answers_as_ollama
         self._answers_ollama_version = answers_as_ollama or answers_ollama_version_only
@@ -195,11 +194,11 @@ class LocalSseServer:
                     continue
                 response_chunks = self._responses[min(self._response_number, len(self._responses) - 1)]
                 self._response_number += 1
-                if self._honours_ignore_eos:
+                breaks = self._tool_choice_none_breaks if request.asks_tool_choice_none else None
+                if self._honours_ignore_eos and breaks != "length":
                     response_chunks = _honour_ignore_eos(request.body_json, response_chunks)
-                if self._tool_choice_none_prompt_tokens is not None and request.asks_tool_choice_none:
-                    prompt = b'"prompt_tokens":%d' % self._tool_choice_none_prompt_tokens
-                    response_chunks = tuple(chunk.replace(b'"prompt_tokens":3', prompt) for chunk in response_chunks)
+                if breaks == "prompt":
+                    response_chunks = _map_events(response_chunks, _longer_prompt)
                 writer.write(
                     _response_head(
                         self._status,
@@ -241,6 +240,22 @@ def _json_response(body: bytes, *, keep_alive: bool, status: int = HTTP_OK) -> b
     return head + body
 
 
+def _map_events(chunks: tuple[bytes, ...], rewrite: Callable[[bytes], bytes]) -> tuple[bytes, ...]:
+    """Rewrite every event; a chunk may bundle several events joined by blank lines."""
+    return tuple(b"\n\n".join(rewrite(event) for event in chunk.split(b"\n\n")) for chunk in chunks)
+
+
+def _longer_prompt(event: bytes) -> bytes:
+    """Report one more prompt token in a usage event, as a template that renders differently does."""
+    if not event.startswith(b"data: {"):
+        return event
+    data = orjson.loads(event[len(b"data: ") :])
+    usage = data.get("usage")
+    if isinstance(usage, dict):
+        usage["prompt_tokens"] = usage.get("prompt_tokens", 0) + 1
+    return b"data: " + orjson.dumps(data)
+
+
 def _honour_ignore_eos(request: dict[str, object] | None, chunks: tuple[bytes, ...]) -> tuple[bytes, ...]:
     """Answer an ignore_eos request the way a real server does.
 
@@ -251,8 +266,7 @@ def _honour_ignore_eos(request: dict[str, object] | None, chunks: tuple[bytes, .
     max_tokens = ignore_eos_max_tokens_of(request)
     if max_tokens is None:
         return chunks
-    # A chunk may bundle several events joined by blank lines; rewrite each and rejoin.
-    return tuple(b"\n\n".join(rewrite_event(event, max_tokens) for event in chunk.split(b"\n\n")) for chunk in chunks)
+    return _map_events(chunks, lambda event: rewrite_event(event, max_tokens))
 
 
 async def _read_request(reader: asyncio.StreamReader) -> CapturedRequest:

@@ -6,6 +6,7 @@ from agentperf_local.workload.schema import (
     ManifestTask,
     ReplayManifest,
     RequestMessage,
+    ToolDefinition,
     TraceRow,
     write_manifest,
     write_trace,
@@ -19,12 +20,14 @@ def write_replay_workload(
     task_count: int = 1,
     write_traces: bool = True,
     required_context_tokens: int | None = None,
+    tools: tuple[ToolDefinition, ...] = (),
 ) -> Path:
     """Write one replay manifest under root and return its path.
 
     Task ``index`` is named ``task-{index}`` and holds a single turn prompted with ``prompt {index}``.
     Pass ``write_traces=False`` when a test only reads manifest metadata, so no trace bytes reach the disk.
-    Pass ``required_context_tokens`` to declare a context floor on every task.
+    Pass ``required_context_tokens`` to declare a context floor on every task, and
+    ``tools`` to offer tool definitions on every turn.
     """
     tasks: list[ManifestTask] = []
     for index in range(task_count):
@@ -40,6 +43,7 @@ def write_replay_workload(
                         conversation_id=task_id,
                         conversation_idx=0,
                         messages=[RequestMessage(role="user", content=f"prompt {index}")],
+                        tools=list(tools),
                         target_output_tokens=2,
                         recorded_prompt_tokens=3,
                         recorded_completion_tokens=2,
