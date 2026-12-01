@@ -112,7 +112,8 @@ Custom datasets use the manifest and JSONL trace format in
 - A **GGUF recipe** pins one or more files by size and SHA-256. llama.cpp serves
   it on CUDA, ROCm, or Metal.
 - A **weights recipe** pins every file of a Hugging Face revision that the
-  runtime opens. SGLang or vLLM serves it on CUDA.
+  runtime opens. SGLang or vLLM serves it on CUDA, and oMLX serves MLX weights
+  on Apple Silicon Metal.
 - A **Splash package recipe** pins every file of a packed Splash package: its
   manifest and its target, draft, and tokenizer folders. Splash serves it on
   Apple Silicon Metal, from the verified snapshot rather than its own download.

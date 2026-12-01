@@ -13,6 +13,7 @@ from agentperf_local.metrics.response import ToolCall
 
 MAX_TOOL_NAME_CHARACTERS = 128
 LENGTH_FINISH_REASON = "length"
+TOOL_CALLS_FINISH_REASON = "tool_calls"
 TEXT_FINISH_REASONS = frozenset(("stop", LENGTH_FINISH_REASON))
 
 type FidelityLevel = Literal["invalid", "transport-valid", "action-shape-match", "exact-argument-match"]
@@ -33,8 +34,12 @@ def generated_whole_budget(finish_reason: str | None, server_output_tokens: int 
 
     A "length" finish is the server saying it hit the cap. A usage count that disagrees
     overrides it; a missing count cannot, because an honoring server that omits usage
-    would otherwise read as one that stopped early.
+    would otherwise read as one that stopped early. oMLX labels a capped response that
+    holds a parsed tool call "tool_calls"; only its usage count can show that it ran to
+    the cap, so that label needs the count.
     """
+    if finish_reason == TOOL_CALLS_FINISH_REASON:
+        return server_output_tokens is not None and server_output_tokens >= max_tokens
     if finish_reason != LENGTH_FINISH_REASON:
         return False
     return server_output_tokens is None or server_output_tokens >= max_tokens
@@ -145,7 +150,7 @@ def _finish_reason_matches(finish_reason: str | None, observed_actions: int) -> 
     if observed_actions == 0:
         # A turn capped at max_tokens ends with "length" and still carries valid transport.
         return finish_reason in TEXT_FINISH_REASONS
-    return finish_reason == "tool_calls"
+    return finish_reason == TOOL_CALLS_FINISH_REASON
 
 
 def _truncated_by_output_cap(finish_reason: str | None, observed_actions: int, output_capped: bool) -> bool:

@@ -67,6 +67,9 @@ uv run agentperf-local managed-run \
   `runtime_versions`. Run them where `import sglang` or `import vllm` works.
 - **Splash** recipes pin one exact release too. Install it with
   `brew install incoai/tap/splash`.
+- **oMLX** recipes pin one exact release too. Install it with
+  `brew install jundot/omlx/omlx`, so `omlx` is on `PATH`. The launcher
+  gives each run a private oMLX home, so your `~/.omlx` settings do not apply.
 
 To try recipes from another folder, pass `--recipes PATH`. The TUI marks
 them as not from the Artificial Analysis catalog.

@@ -2152,3 +2152,88 @@ def test_splash_serves_the_verified_snapshot_and_proves_its_context(
         else:
             with pytest.raises(RuntimeError, match=expected_error):
                 wait_for_deployment(deployment, timeout_seconds=MANAGED_TEST_STARTUP_TIMEOUT_SECONDS)
+
+
+OMLX_VERSION = "0.8.4"
+# The stand-in reads the alias and the context back out of the home the launcher wrote,
+# so the test fails unless the home holds the model link and its settings.
+OMLX_SERVER_SOURCE = """\
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, {root!r})
+from tests.managed_server import main
+
+if sys.argv[1:] == ["--version"]:
+    print({version!r})
+    raise SystemExit(0)
+parser = argparse.ArgumentParser()
+parser.add_argument("command", choices=("serve",))
+parser.add_argument("--model-dir", required=True)
+parser.add_argument("--base-path", required=True)
+parser.add_argument("--port", required=True)
+known, _ = parser.parse_known_args()
+(model,) = Path(known.model_dir).iterdir()
+if not (model / "config.json").is_file():
+    raise SystemExit("the model link does not reach the snapshot")
+settings = json.loads((Path(known.base_path) / "model_settings.json").read_text())
+context = settings["models"][model.name]["max_context_window"]
+raise SystemExit(main(["--port", known.port, "--alias", model.name, "--ctx-size", str(context), "--backend", "omlx"]))
+"""
+
+
+def _omlx_candidate(speculation_policy: SpeculationPolicy) -> ModelCandidate:
+    """Return the weights fixture as an oMLX recipe for Apple Silicon."""
+    candidate = _weights_candidate()
+    deployment = replace_fields(candidate.deployment, frameworks=("omlx",), runtime_versions=(("omlx", OMLX_VERSION),))
+    return replace_fields(
+        candidate,
+        profile_id="fixture-omlx",
+        speculation_policy=speculation_policy,
+        deployment=deployment,
+        devices=("apple-silicon",),
+    )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="oMLX runs on macOS only; the fixture install uses a shebang")
+@pytest.mark.parametrize(
+    ("speculation_policy", "lightning_mtp"),
+    (("enabled-dspark-draft", True), ("disabled-target-only-baseline", False)),
+)
+def test_omlx_serves_the_verified_snapshot_from_a_private_home(
+    tmp_path: Path, speculation_policy: SpeculationPolicy, lightning_mtp: bool
+) -> None:
+    """oMLX reads the linked snapshot and its context from a new home, which is gone once it stops."""
+    candidate = _omlx_candidate(speculation_policy)
+    snapshot_root = _cached_weights(tmp_path, candidate)
+    source = OMLX_SERVER_SOURCE.format(root=str(REPOSITORY_ROOT), version=OMLX_VERSION)
+    omlx = write_python_executable(tmp_path / "bin" / "omlx", source)
+
+    plan = create_deployment_plan(
+        _hardware("Apple", "Metal", memory_bytes=64 * 1024**3),
+        candidate,
+        "omlx",
+        ensure_model_artifacts(tmp_path, candidate),
+        catalog_digest=BUNDLED_RECIPES_DIGEST,
+        command_finder=lambda command: str(omlx) if command == "omlx" else None,
+        alias_nonce="test",
+        port=_free_port(),
+    )
+
+    home = plan.omlx_home
+    assert home is not None
+    assert plan.runtime.version == OMLX_VERSION
+    assert plan.accelerator_backend == "metal"
+    assert '--model-dir "$OMLX_HOME"/models --base-path "$OMLX_HOME"/base' in plan.server_launch_command
+    with start_managed_deployment(plan, tmp_path / "deployment.log") as deployment:
+        assert (home.models_directory / plan.model_alias).resolve() == snapshot_root.resolve()
+        settings = orjson.loads((home.base_directory / "model_settings.json").read_bytes())
+        assert settings["models"][plan.model_alias]["mtp_enabled"] is lightning_mtp
+        # The fixture answers /health with 503 twice after it lists the model, as oMLX does while loading.
+        served = wait_for_deployment(deployment, timeout_seconds=MANAGED_TEST_STARTUP_TIMEOUT_SECONDS)
+        assert served == PROFILE_CONTEXT_TOKENS
+        verify_gpu_startup(deployment)
+    assert not home.root.exists()
+    assert snapshot_root.is_dir()

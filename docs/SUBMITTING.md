@@ -45,7 +45,7 @@ as YAML and pass it to `run` with `--attached-server`:
 model_release_slug: qwen3-8-27b          # the Artificial Analysis model release
 hf_repository: unsloth/Qwen3.8-27B-GGUF
 hf_revision: f1bfb127c64f7072bdd2cad55f258b9c8b2910fe
-framework: llama-cpp                     # llama-cpp, vllm, sglang, or splash
+framework: llama-cpp                     # llama-cpp, vllm, sglang, or splash (the service does not take omlx yet)
 framework_version: 'version: 0.3.0 (build 10621, commit c1d0e7a00)'
 accelerator_backend: metal               # cuda, metal, rocm, vulkan, sycl, or xpu
 server_launch_command: >-

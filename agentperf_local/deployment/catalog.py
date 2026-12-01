@@ -61,7 +61,7 @@ type SpeculationPolicy = Literal[
     "enabled-vllm-external-draft",
 ]
 type DeviceId = Literal["nvidia-cuda", "amd-rocm", "apple-silicon"]
-type DeploymentFramework = Literal["llama-cpp", "sglang", "vllm", "splash"]
+type DeploymentFramework = Literal["llama-cpp", "sglang", "vllm", "splash", "omlx"]
 type ArtifactKind = Literal["gguf-single-file", "gguf-file-set", "safetensors-repository", "splash-package"]
 type LlamaCppBackend = Literal["rocm", "vulkan", "metal"]
 type LlamaCppLoadMode = Literal["none", "mmap"]
@@ -78,7 +78,7 @@ LLAMA_CPP_LAZY_MODES: tuple[LlamaCppLazyMode, ...] = ("on-direct",)
 # recipe's quantization, so a recipe that needs a particular kernel names it.
 type MoeRunnerBackend = Literal["flashinfer_cutlass"]
 
-DEPLOYMENT_FRAMEWORK_ORDER: tuple[DeploymentFramework, ...] = ("llama-cpp", "sglang", "vllm", "splash")
+DEPLOYMENT_FRAMEWORK_ORDER: tuple[DeploymentFramework, ...] = ("llama-cpp", "sglang", "vllm", "splash", "omlx")
 DEVICE_IDS: tuple[DeviceId, ...] = ("nvidia-cuda", "amd-rocm", "apple-silicon")
 MOE_RUNNER_BACKENDS: tuple[MoeRunnerBackend, ...] = ("flashinfer_cutlass",)
 REASONING_PARSERS: tuple[ReasoningParser, ...] = ("gemma4", "gpt-oss", "inkling", "nemotron_v3", "qwen3")
@@ -491,6 +491,9 @@ class ModelDeployment(BaseModel, frozen=True):
                 raise ValueError("a weights recipe must pin at least one safetensors file")
             if "llama-cpp" in self.frameworks or "splash" in self.frameworks:
                 raise ValueError("llama.cpp and Splash do not serve a safetensors weights repository")
+            # oMLX reads MLX-format weights, which the CUDA runtimes cannot load, and they cannot read its.
+            if "omlx" in self.frameworks and (self.frameworks != ("omlx",) or self.vllm is not None):
+                raise ValueError("an MLX weights recipe is served by oMLX alone")
             if self.model_filename is not None or self.llama_cpp is not None:
                 raise ValueError("a weights recipe must not carry llama.cpp file or launch settings")
         if self.context_tokens != BENCHMARK_CONTEXT_TOKENS:
