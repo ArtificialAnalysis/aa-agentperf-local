@@ -201,7 +201,9 @@ async def _honouring_probe(
     del base_url, model, client_backend, api_key
     return IgnoreEosProbeResult(
         support=IgnoreEosSupport.HONOURED,
-        observed=ProbeAnswer(finish_reason="length", completion_tokens=IGNORE_EOS_PROBE_OUTPUT_TOKENS),
+        observed=ProbeAnswer(
+            finish_reason="length", prompt_tokens=None, completion_tokens=IGNORE_EOS_PROBE_OUTPUT_TOKENS
+        ),
     )
 
 

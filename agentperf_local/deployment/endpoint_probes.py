@@ -4,6 +4,7 @@
 - `model_entry`, `reported_context_tokens`: the model-list reading that managed readiness shares.
 - `is_ollama_endpoint`: two cheap GETs that name an Ollama server before any long probe.
 - `probe_ignore_eos`: the behavioral probe the exact policy depends on.
+- `probe_grammar_free_tool_choice`: whether tool_choice none rescues exact turns that carry tools.
 - `require_measurable_exact_policy`: the refusal both run commands apply to its result.
 - `probe_request`, `stream_usage`, `PROBE_MAX_CONNECTIONS`: the request, usage reader, and
   connection cap every endpoint probe shares, runtime qualification included.
@@ -28,7 +29,7 @@ from agentperf_local.deployment.catalog import DeploymentFramework
 from agentperf_local.metrics.decode import StreamChunk, decode_sse_reads
 from agentperf_local.metrics.response import parse_response_channels
 from agentperf_local.provenance.context import ContextObservationReason
-from agentperf_local.replay.config import OutputTokenPolicy
+from agentperf_local.replay.config import OutputTokenPolicy, ToolChoice
 from agentperf_local.replay.fidelity import generated_whole_budget
 
 DEFAULT_PROBE_OUTPUT_TOKENS = 128
@@ -43,6 +44,16 @@ CONTEXT_PROBE_TIMEOUT_SECONDS = 5.0
 IGNORE_EOS_PROBE_OUTPUT_TOKENS = 512
 IGNORE_EOS_PROBE_TIMEOUT_SECONDS = 180.0
 IGNORE_EOS_PROBE_PROMPT = "Reply with exactly the word: hi"
+# One tool, so the server renders tool definitions and builds any tool-call grammar the
+# way it does for a replay turn.
+TOOL_CHOICE_PROBE_TOOL: JsonObject = {
+    "type": "function",
+    "function": {
+        "name": "bash",
+        "description": "Run a shell command.",
+        "parameters": {"type": "object", "properties": {"cmd": {"type": "string"}}, "required": ["cmd"]},
+    },
+}
 
 OLLAMA_IDENTITY_TIMEOUT_SECONDS = 5.0
 OPENAI_COMPATIBLE_PATH_SUFFIX = "/v1"
@@ -228,6 +239,7 @@ class ProbeAnswer(BaseModel, frozen=True):
     """Hold the two facts one probe completion is judged on, read the way a replay turn is."""
 
     finish_reason: str | None
+    prompt_tokens: int | None
     completion_tokens: int | None
 
     @property
@@ -329,12 +341,16 @@ def _json_object_answer(response: httpx.Response) -> JsonObject | None:
         return None
 
 
-def ignore_eos_probe_request(model: str, *, ignore_eos: bool) -> CompletionRequest:
+def ignore_eos_probe_request(
+    model: str, *, ignore_eos: bool, tools: tuple[JsonObject, ...] = (), tool_choice: ToolChoice | None = None
+) -> CompletionRequest:
     """Build the one-word probe, with or without the field under test."""
     return probe_request(
         model=model,
         messages=({"role": "user", "content": IGNORE_EOS_PROBE_PROMPT},),
+        tools=tools,
         max_tokens=IGNORE_EOS_PROBE_OUTPUT_TOKENS,
+        tool_choice=tool_choice,
         ignore_eos=ignore_eos,
     )
 
@@ -348,8 +364,12 @@ async def _answer(client: CompletionClient, request: CompletionRequest) -> Probe
     chunks = decode_sse_reads(result.reads)
     if result.aborted or not chunks:
         return ProbeFailure.REFUSED
-    _, completion_tokens = stream_usage(chunks)
-    return ProbeAnswer(finish_reason=parse_response_channels(chunks).finish_reason, completion_tokens=completion_tokens)
+    prompt_tokens, completion_tokens = stream_usage(chunks)
+    return ProbeAnswer(
+        finish_reason=parse_response_channels(chunks).finish_reason,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+    )
 
 
 def _needs_control(asked: ProbeOutcome) -> bool:
@@ -410,3 +430,42 @@ async def probe_ignore_eos(
         support=_support(asked, control),
         observed=asked if isinstance(asked, ProbeAnswer) else None,
     )
+
+
+async def probe_grammar_free_tool_choice(
+    base_url: str,
+    model: str,
+    client_backend: ClientBackend,
+) -> ToolChoice | None:
+    """Return "none" when only tool_choice none lets an exact turn with tools run, else None.
+
+    llama.cpp from b12489 refuses ignore_eos on a request whose tools set a grammar, so it
+    fails every exact turn that carries tools. tool_choice none drops the grammar. The
+    replay sends each turn's recorded history and never reads the model's tool calls, so
+    the grammar changes nothing it measures. Only the prompt and the output length must
+    stay the same. The probe keeps the server default unless the default refuses the turn,
+    and it gives tool_choice none only when that request runs to its whole budget with
+    the prompt token count of the default.
+    """
+    tools = (TOOL_CHOICE_PROBE_TOOL,)
+    client = streaming_client(
+        client_backend,
+        base_url=base_url,
+        api_key=None,
+        timeout_seconds=IGNORE_EOS_PROBE_TIMEOUT_SECONDS,
+        max_connections=PROBE_MAX_CONNECTIONS,
+    )
+    try:
+        default = await _answer(client, ignore_eos_probe_request(model, ignore_eos=True, tools=tools))
+        if default is not ProbeFailure.REFUSED:
+            return None
+        rendered = await _answer(client, ignore_eos_probe_request(model, ignore_eos=False, tools=tools))
+        grammar_free = await _answer(
+            client, ignore_eos_probe_request(model, ignore_eos=True, tools=tools, tool_choice="none")
+        )
+    finally:
+        await client.close()
+    if not isinstance(rendered, ProbeAnswer) or not isinstance(grammar_free, ProbeAnswer):
+        return None
+    same_prompt = rendered.prompt_tokens is not None and rendered.prompt_tokens == grammar_free.prompt_tokens
+    return "none" if same_prompt and grammar_free.spent_whole_budget else None

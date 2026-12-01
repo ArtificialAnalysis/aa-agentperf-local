@@ -14,6 +14,7 @@ from agentperf_local.deployment.endpoint_probes import (
     OLLAMA_RECORDED_POLICY_WARNING,
     IgnoreEosSupport,
     is_ollama_endpoint,
+    probe_grammar_free_tool_choice,
     probe_ignore_eos,
     probe_served_context_tokens,
 )
@@ -75,6 +76,33 @@ async def test_probe_reads_ignore_eos_support_and_binds_the_policy(
     # probe request streams, as the replay's turns do.
     assert [request.asks_ignore_eos for request in stub.requests] == [True, False][:expected_requests]
     assert all(request.body_json is not None and request.body_json.get("stream") is True for request in stub.requests)
+
+
+@pytest.mark.parametrize(
+    ("rejects_tool_grammar", "none_prompt_tokens", "expected_choice", "expected_requests"),
+    (
+        pytest.param(False, None, None, 1, id="no-grammar-conflict"),
+        pytest.param(True, None, "none", 3, id="llama-cpp-grammar"),
+        pytest.param(True, 4, None, 3, id="none-changes-prompt"),
+    ),
+)
+async def test_tool_choice_none_is_used_only_when_it_alone_serves_an_exact_tool_turn(
+    rejects_tool_grammar: bool,
+    none_prompt_tokens: int | None,
+    expected_choice: str | None,
+    expected_requests: int,
+) -> None:
+    """tool_choice none replaces the server default only when the default refuses and the prompt stays the same."""
+    async with LocalSseServer(
+        (SSE_OK_RESPONSE,),
+        rejects_ignore_eos_with_tool_grammar=rejects_tool_grammar,
+        tool_choice_none_prompt_tokens=none_prompt_tokens,
+    ) as stub:
+        choice = await probe_grammar_free_tool_choice(stub.base_url, MODEL, "python")
+
+    assert choice == expected_choice
+    assert len(stub.requests) == expected_requests
+    assert all(request.body_json is not None and request.body_json.get("tools") for request in stub.requests)
 
 
 @pytest.mark.parametrize(

@@ -39,6 +39,20 @@ class CapturedRequest(BaseModel, frozen=True):
         """Return whether this completion request carried the ignore_eos field."""
         return self.body_json is not None and self.body_json.get("ignore_eos") is True
 
+    @property
+    def sets_tool_grammar(self) -> bool:
+        """Return whether this request offers tools without tool_choice none, so llama.cpp builds a grammar."""
+        return (
+            self.body_json is not None
+            and bool(self.body_json.get("tools"))
+            and self.body_json.get("tool_choice") != "none"
+        )
+
+    @property
+    def asks_tool_choice_none(self) -> bool:
+        """Return whether this request carried tool_choice none."""
+        return self.body_json is not None and self.body_json.get("tool_choice") == "none"
+
 
 class LocalSseServer:
     """Serve deterministic SSE bytes over an ephemeral localhost socket."""
@@ -58,6 +72,8 @@ class LocalSseServer:
         owned_by: str | None = None,
         honours_ignore_eos: bool = True,
         rejects_ignore_eos: bool = False,
+        rejects_ignore_eos_with_tool_grammar: bool = False,
+        tool_choice_none_prompt_tokens: int | None = None,
         answers_as_ollama: bool = False,
         answers_ollama_version_only: bool = False,
         ollama_trickle_seconds: float = 0.0,
@@ -67,6 +83,10 @@ class LocalSseServer:
         # strict gateway refuses any request that carries the field.
         self._honours_ignore_eos = honours_ignore_eos
         self._rejects_ignore_eos = rejects_ignore_eos
+        # llama.cpp from b12489 refuses ignore_eos when tools set a grammar. A template that
+        # renders tool_choice none differently reports another prompt length.
+        self._rejects_ignore_eos_with_tool_grammar = rejects_ignore_eos_with_tool_grammar
+        self._tool_choice_none_prompt_tokens = tool_choice_none_prompt_tokens
         # Ollama answers both identity paths; an impostor answers /api/version alone.
         self._answers_as_ollama = answers_as_ollama
         self._answers_ollama_version = answers_as_ollama or answers_ollama_version_only
@@ -146,6 +166,9 @@ class LocalSseServer:
         if self._rejects_ignore_eos and request.asks_ignore_eos:
             body = orjson.dumps({"error": {"message": "unknown field: ignore_eos"}})
             return _json_response(body, status=HTTP_BAD_REQUEST, keep_alive=self._keep_alive)
+        if self._rejects_ignore_eos_with_tool_grammar and request.asks_ignore_eos and request.sets_tool_grammar:
+            body = orjson.dumps({"error": {"message": "EOG tokens cannot be banned when a grammar is set"}})
+            return _json_response(body, status=HTTP_BAD_REQUEST, keep_alive=self._keep_alive)
         return None
 
     async def _write_canned(self, writer: asyncio.StreamWriter, canned: bytes, *, trickle: bool) -> None:
@@ -174,6 +197,9 @@ class LocalSseServer:
                 self._response_number += 1
                 if self._honours_ignore_eos:
                     response_chunks = _honour_ignore_eos(request.body_json, response_chunks)
+                if self._tool_choice_none_prompt_tokens is not None and request.asks_tool_choice_none:
+                    prompt = b'"prompt_tokens":%d' % self._tool_choice_none_prompt_tokens
+                    response_chunks = tuple(chunk.replace(b'"prompt_tokens":3', prompt) for chunk in response_chunks)
                 writer.write(
                     _response_head(
                         self._status,
