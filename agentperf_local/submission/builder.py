@@ -20,6 +20,7 @@ from agentperf_local.common.durable_files import (
     write_new_file,
 )
 from agentperf_local.common.identity import sha256_bytes
+from agentperf_local.common.json_fields import one_of
 from agentperf_local.common.json_types import normalize_json, pretty_json_bytes
 from agentperf_local.common.models import read_record
 from agentperf_local.deployment.attached_server import (
@@ -29,6 +30,7 @@ from agentperf_local.deployment.attached_server import (
     read_attached_server,
 )
 from agentperf_local.deployment.catalog import DeploymentFramework
+from agentperf_local.deployment.frameworks import framework_display_name
 from agentperf_local.deployment.managed import (
     DEPLOYMENT_RECORD_FILENAME,
     MAX_DEPLOYMENT_RECORD_BYTES,
@@ -346,19 +348,20 @@ def _bound_file(results_dir: Path, filename: str, max_bytes: int, binding: Measu
     return encoded
 
 
-SERVICE_REFUSES_OMLX = "the submission service does not accept oMLX runs yet"
+# The frameworks the submission service's spec accepts; a run on any other stays local.
+SUBMISSION_FRAMEWORKS: tuple[Framework, ...] = ("llama-cpp", "vllm", "sglang", "splash")
 
 
 def service_accepts(framework: DeploymentFramework) -> bool:
     """Return whether the submission service accepts runs served by this framework."""
-    return framework != "omlx"
+    return framework in SUBMISSION_FRAMEWORKS
 
 
 def _submission_framework(framework: DeploymentFramework) -> Framework:
     """Return the framework as the submission service names it, or refuse one it does not accept yet."""
-    if framework == "omlx":
-        raise ValueError(SERVICE_REFUSES_OMLX)
-    return framework
+    if not service_accepts(framework):
+        raise ValueError(f"the submission service does not accept {framework_display_name(framework)} runs yet")
+    return one_of(framework, SUBMISSION_FRAMEWORKS, "framework")
 
 
 def _managed_deployment(results_dir: Path, binding: MeasurementBinding) -> ManagedDeployment:

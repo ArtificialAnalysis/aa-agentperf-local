@@ -856,10 +856,11 @@ def create_deployment_plan(
     )
 
 
-def _discard_failed_start(plan: DeploymentPlan, log_stream: IO[bytes], log_path: Path) -> None:
-    """Remove the log file the child never reached and any oMLX home, so nothing stale stays behind."""
-    log_stream.close()
-    log_path.unlink(missing_ok=True)
+def _discard_failed_start(plan: DeploymentPlan, log_stream: IO[bytes] | None, log_path: Path) -> None:
+    """Remove the log file this start created, if any, and any oMLX home, so nothing stale stays behind."""
+    if log_stream is not None:
+        log_stream.close()
+        log_path.unlink(missing_ok=True)
     if plan.omlx_home is not None:
         remove_omlx_home(plan.omlx_home)
 
@@ -881,15 +882,10 @@ def start_managed_deployment(plan: DeploymentPlan, log_path: Path) -> ManagedDep
     # Created before the log, so a home that cannot be created leaves nothing behind.
     if plan.omlx_home is not None:
         create_omlx_home(plan.omlx_home, plan.model_path, plan.model_alias, context_tokens=plan.context_tokens)
-    try:
-        descriptor = os.open(log_path, NEW_FILE_OPEN_FLAGS, PRIVATE_FILE_PERMISSIONS)
-    except BaseException:
-        if plan.omlx_home is not None:
-            remove_omlx_home(plan.omlx_home)
-        raise
-    log_stream = os.fdopen(descriptor, "wb")
     environment = {**os.environ, **dict(plan.device_environment)}
+    log_stream: IO[bytes] | None = None
     try:
+        log_stream = os.fdopen(os.open(log_path, NEW_FILE_OPEN_FLAGS, PRIVATE_FILE_PERMISSIONS), "wb")
         process = subprocess.Popen(
             plan.command,
             stdin=subprocess.DEVNULL,

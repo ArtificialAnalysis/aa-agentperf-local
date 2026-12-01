@@ -76,7 +76,6 @@ from agentperf_local.reports.progress import (
     reduce_run_boundary,
 )
 from agentperf_local.submission.builder import (
-    SERVICE_REFUSES_OMLX,
     build_submission_request,
     encode_submission,
     service_accepts,
@@ -319,8 +318,6 @@ CUSTOM_ENDPOINT_DETAIL = (
 SUBMIT_CHECKBOX_LABEL = "Submit results to Artificial Analysis (optional)"
 # The panel shows the notice whose version the submission records, word for word.
 SUBMIT_NOTICE = PRIVACY_NOTICE
-# The submission service names the frameworks it accepts; a run on another one stays local.
-SUBMIT_UNSUPPORTED_NOTE = f"{SERVICE_REFUSES_OMLX[:1].upper()}{SERVICE_REFUSES_OMLX[1:]}."
 # An attached run needs a description of the server, which only the command line collects.
 SUBMIT_ATTACHED_NOTE = (
     "To submit a run on your own server, use the command line:\n"
@@ -2090,7 +2087,11 @@ class AgentPerfLocalApp(App[TuiOutcome]):
         if managed:
             notice.update(SUBMIT_NOTICE)
         else:
-            notice.update(SUBMIT_ATTACHED_NOTE if deployment is None else SUBMIT_UNSUPPORTED_NOTE)
+            notice.update(
+                SUBMIT_ATTACHED_NOTE
+                if deployment is None
+                else f"The submission service does not accept {framework_display_name(deployment.framework)} runs yet."
+            )
         self.workers.cancel_group(self, "revision")
         if enabled and managed and self.request is not None and self._submit_key() is not None:
             self.check_revision_allowlist(self.request)

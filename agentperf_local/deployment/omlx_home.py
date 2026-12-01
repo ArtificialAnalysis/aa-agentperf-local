@@ -41,7 +41,7 @@ class OmlxModelSettings(BaseModel, frozen=True):
     mtp_enabled: bool
 
     def to_json(self) -> JsonObject:
-        """Return the settings as JSON data."""
+        """Return the settings as JSON data; json_record calls it for each model in the file."""
         return json_record(self)
 
 
