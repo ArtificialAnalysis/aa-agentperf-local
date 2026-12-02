@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from textual.containers import Vertical, VerticalScroll
 from textual.pilot import Pilot
-from textual.widgets import Button, Checkbox, Digits, Input, OptionList, ProgressBar, RichLog, Static
+from textual.widgets import Button, Checkbox, Digits, Input, OptionList, ProgressBar, RichLog, Select, Static
 
 from agentperf_local.common.models import replace_fields
 from agentperf_local.deployment.catalog import (
@@ -2200,6 +2200,27 @@ async def test_context_picker_defaults_to_the_largest_context_the_device_fits(
         assert not app.query_one("#managed-framework-select", ManagedFrameworkSelect).disabled
         status = str(app.query_one("#managed-deployment-status", Static).content)
         assert "This app will start the model server on this computer" in status
+
+
+@pytest.mark.parametrize(
+    "widget_id",
+    ("managed-device-select", "managed-context-select", "replay-workload-select", "endpoint-consent-checkbox"),
+)
+async def test_a_change_message_handled_during_shutdown_is_ignored(tmp_path: Path, widget_id: str) -> None:
+    app = _device_app(tmp_path, _hardware_with(_accelerator("NVIDIA test GPU", 32 * 1024**3)))
+
+    async with app.run_test(size=(96, 30)) as pilot:
+        await _select_managed_model(app, pilot)
+        widget = app.query_one(f"#{widget_id}")
+
+    # Textual stops the app and removes its widgets while change messages that a setup
+    # rebuild queued are still waiting, so a handler can run after the form is gone.
+    assert not app.is_running
+    if isinstance(widget, Checkbox):
+        app.on_checkbox_changed(Checkbox.Changed(widget, True))
+    else:
+        assert isinstance(widget, Select)
+        app.on_select_changed(Select.Changed(widget, widget.value))
 
 
 async def test_custom_replay_floor_blocks_a_smaller_managed_context_before_launch(tmp_path: Path) -> None:
