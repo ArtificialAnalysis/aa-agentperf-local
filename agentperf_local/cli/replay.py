@@ -412,8 +412,9 @@ async def _resolve_tool_choice(config: RunConfig) -> ToolChoice | None:
     )
     if choice != config.tool_choice:
         print(
-            "note: the server refuses ignore_eos on a request whose tools set a grammar; "
-            f"sending tool_choice {choice}, which keeps the prompt the same",
+            "note: the server refuses ignore_eos on a request with tools; "
+            f"sending tool_choice {choice}: the prompt stays the same, and only tool-call handling changes, "
+            "which the replay does not measure",
             file=sys.stderr,
         )
     return choice

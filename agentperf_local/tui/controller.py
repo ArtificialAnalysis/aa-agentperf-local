@@ -22,13 +22,13 @@ from agentperf_local.deployment.context_policy import (
 from agentperf_local.deployment.endpoint_probes import (
     ContextProbeResult,
     IgnoreEosProbeResult,
+    IgnoreEosToolConflict,
     ToolChoiceProber,
-    ToolGrammarConflict,
     exact_run_tool_choice,
     is_ollama_endpoint,
-    probe_grammar_free_tool_choice,
     probe_ignore_eos,
     probe_served_context_tokens,
+    probe_tools_with_ignore_eos,
 )
 from agentperf_local.deployment.frameworks import (
     FrameworkOffer,
@@ -214,7 +214,7 @@ class LocalReplayController:
         probe_ignore_eos
     )
     ollama_detector: Callable[[str, SecretStr | None], bool] = is_ollama_endpoint
-    tool_choice_prober: ToolChoiceProber = probe_grammar_free_tool_choice
+    tool_choice_prober: ToolChoiceProber = probe_tools_with_ignore_eos
 
     def preflight(self, request: ReplayRequest) -> ReplayPreflight:
         """Validate the manifest and fresh artifact destinations."""
@@ -309,7 +309,7 @@ class LocalReplayController:
                     chosen=tool_choice,
                     prober=self.tool_choice_prober,
                 )
-            except ToolGrammarConflict as error:
+            except IgnoreEosToolConflict as error:
                 # The probe's refusal names token counts, never the URL. The TUI has no policy
                 # control, so the way out is the command line.
                 raise EndpointProblem(f"{error} (agentperf-local run --output-token-policy recorded)") from error

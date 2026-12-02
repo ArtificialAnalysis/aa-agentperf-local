@@ -10,11 +10,11 @@ import orjson
 from pydantic import BaseModel
 
 from tests.sse_ignore_eos import (
-    TOOL_GRAMMAR_REFUSAL,
+    LLAMA_CPP_TOOL_GRAMMAR_REFUSAL,
     ignore_eos_max_tokens_of,
     map_data_event,
     parse_request,
-    refuses_with_tool_grammar,
+    refuses_ignore_eos_with_tools,
     rewrite_event,
 )
 
@@ -73,7 +73,7 @@ class LocalSseServer:
         owned_by: str | None = None,
         honours_ignore_eos: bool = True,
         rejects_ignore_eos: bool = False,
-        rejects_ignore_eos_with_tool_grammar: bool = False,
+        rejects_ignore_eos_with_tools: bool = False,
         tool_choice_none_breaks: Literal["prompt", "length"] | None = None,
         unavailable_first_request: bool = False,
         answers_as_ollama: bool = False,
@@ -85,10 +85,10 @@ class LocalSseServer:
         # strict gateway refuses any request that carries the field.
         self._honours_ignore_eos = honours_ignore_eos
         self._rejects_ignore_eos = rejects_ignore_eos
-        # llama.cpp from b12489 refuses ignore_eos when tools set a grammar. tool_choice none
-        # can break the rescue: a template may render it with another prompt length, or a
-        # server may stop early under it.
-        self._rejects_ignore_eos_with_tool_grammar = rejects_ignore_eos_with_tool_grammar
+        # A server can refuse ignore_eos on a request with tools, as llama.cpp from b12489
+        # does. tool_choice none can break the rescue: a template may render it with
+        # another prompt length, or a server may stop early under it.
+        self._rejects_ignore_eos_with_tools = rejects_ignore_eos_with_tools
         self._tool_choice_none_breaks = tool_choice_none_breaks
         # A server under load can answer one request 503 and the next normally.
         self._unavailable_first_request = unavailable_first_request
@@ -174,8 +174,8 @@ class LocalSseServer:
         if self._unavailable_first_request and len(self.requests) == 1:
             body = orjson.dumps({"error": {"message": "server busy"}})
             return _json_response(body, status=HTTP_SERVICE_UNAVAILABLE, keep_alive=self._keep_alive)
-        if self._rejects_ignore_eos_with_tool_grammar and refuses_with_tool_grammar(request.body_json):
-            body = orjson.dumps({"error": {"message": TOOL_GRAMMAR_REFUSAL}})
+        if self._rejects_ignore_eos_with_tools and refuses_ignore_eos_with_tools(request.body_json):
+            body = orjson.dumps({"error": {"message": LLAMA_CPP_TOOL_GRAMMAR_REFUSAL}})
             return _json_response(body, status=HTTP_BAD_REQUEST, keep_alive=self._keep_alive)
         return None
 

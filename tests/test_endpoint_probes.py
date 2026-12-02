@@ -15,11 +15,11 @@ from agentperf_local.deployment.endpoint_probes import (
     OLLAMA_RECORDED_POLICY_WARNING,
     TOOL_CHOICE_PROBE_TOOL,
     IgnoreEosSupport,
-    ToolGrammarConflict,
+    IgnoreEosToolConflict,
     is_ollama_endpoint,
-    probe_grammar_free_tool_choice,
     probe_ignore_eos,
     probe_served_context_tokens,
+    probe_tools_with_ignore_eos,
 )
 from agentperf_local.provenance.context import ContextObservationReason
 from agentperf_local.workload.schema import ToolDefinition
@@ -86,10 +86,10 @@ FULL = IGNORE_EOS_PROBE_OUTPUT_TOKENS
 
 
 @pytest.mark.parametrize(
-    ("rejects_tool_grammar", "none_breaks", "busy_first", "status", "choice", "error", "budgets"),
+    ("rejects_with_tools", "none_breaks", "busy_first", "status", "choice", "error", "budgets"),
     (
-        pytest.param(False, None, False, HTTP_OK, None, None, [1], id="no-grammar-conflict"),
-        pytest.param(True, None, False, HTTP_OK, "none", None, [1, 1, 1, FULL], id="llama-cpp"),
+        pytest.param(False, None, False, HTTP_OK, None, None, [1], id="no-conflict"),
+        pytest.param(True, None, False, HTTP_OK, "none", None, [1, 1, 1, FULL], id="none-rescues"),
         pytest.param(True, "prompt", False, HTTP_OK, None, "changes the prompt", [1, 1, 1, FULL], id="changes-prompt"),
         pytest.param(True, "length", False, HTTP_OK, None, "stops at 2 of 512", [1, 1, 1, FULL], id="stops-short"),
         # A refusal that does not repeat, or that the request without ignore_eos shares, is not the conflict.
@@ -98,7 +98,7 @@ FULL = IGNORE_EOS_PROBE_OUTPUT_TOKENS
     ),
 )
 async def test_tool_choice_none_is_used_only_when_it_alone_serves_an_exact_tool_turn(
-    rejects_tool_grammar: bool,
+    rejects_with_tools: bool,
     none_breaks: Literal["prompt", "length"] | None,
     busy_first: bool,
     status: int,
@@ -113,15 +113,15 @@ async def test_tool_choice_none_is_used_only_when_it_alone_serves_an_exact_tool_
     async with LocalSseServer(
         (SSE_OK_RESPONSE,),
         status=status,
-        rejects_ignore_eos_with_tool_grammar=rejects_tool_grammar,
+        rejects_ignore_eos_with_tools=rejects_with_tools,
         tool_choice_none_breaks=none_breaks,
         unavailable_first_request=busy_first,
     ) as stub:
         if error is None:
-            assert await probe_grammar_free_tool_choice(stub.base_url, MODEL, "python") == choice
+            assert await probe_tools_with_ignore_eos(stub.base_url, MODEL, "python") == choice
         else:
-            with pytest.raises(ToolGrammarConflict, match=f"tool_choice none {error}"):
-                await probe_grammar_free_tool_choice(stub.base_url, MODEL, "python")
+            with pytest.raises(IgnoreEosToolConflict, match=f"tool_choice none {error}"):
+                await probe_tools_with_ignore_eos(stub.base_url, MODEL, "python")
 
     # The checks take one token each; only tool_choice none runs the whole budget.
     assert [request.body_json and request.body_json.get("max_tokens") for request in stub.requests] == budgets
@@ -234,16 +234,18 @@ async def test_run_refuses_exact_policy_when_the_server_drops_ignore_eos(
     (((), True), (("--tool-choice", "none"), False)),
     ids=("server-decides", "user-choice"),
 )
-async def test_attached_run_sends_tool_choice_none_to_a_server_that_refuses_a_tool_grammar(
+async def test_attached_run_sends_tool_choice_none_to_a_server_that_refuses_ignore_eos_with_tools(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], tool_choice_args: tuple[str, ...], expected_note: bool
 ) -> None:
-    """An attached llama.cpp server from b12489 keeps the exact policy through tool_choice none."""
+    """An attached server that refuses ignore_eos with tools keeps the exact policy through tool_choice none."""
     manifest_path = write_replay_workload(
-        tmp_path / "workload", name="Tool grammar test", tools=(ToolDefinition(definition=TOOL_CHOICE_PROBE_TOOL),)
+        tmp_path / "workload",
+        name="Tools with ignore_eos test",
+        tools=(ToolDefinition(definition=TOOL_CHOICE_PROBE_TOOL),),
     )
     output_dir = tmp_path / "results"
 
-    async with LocalSseServer((SSE_OK_RESPONSE,), rejects_ignore_eos_with_tool_grammar=True) as server:
+    async with LocalSseServer((SSE_OK_RESPONSE,), rejects_ignore_eos_with_tools=True) as server:
         status = await asyncio.to_thread(
             main,
             [
@@ -252,7 +254,7 @@ async def test_attached_run_sends_tool_choice_none_to_a_server_that_refuses_a_to
                 "--base-url",
                 server.base_url,
                 "--model",
-                "llama-cpp-model",
+                "served-model",
                 "--output-dir",
                 str(output_dir),
                 "--client",

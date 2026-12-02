@@ -10,8 +10,8 @@ from collections.abc import Callable
 
 import orjson
 
-# llama.cpp from b12489 answers a request with tools and ignore_eos with this 400.
-TOOL_GRAMMAR_REFUSAL = "EOG tokens cannot be banned when a grammar is set"
+# One real refusal text: llama.cpp from b12489 answers ignore_eos with tools with this 400.
+LLAMA_CPP_TOOL_GRAMMAR_REFUSAL = "EOG tokens cannot be banned when a grammar is set"
 
 
 def parse_request(request_body: bytes) -> dict[str, object] | None:
@@ -36,8 +36,11 @@ def ignore_eos_max_tokens_of(request: dict[str, object] | None) -> int | None:
     return max_tokens if isinstance(max_tokens, int) else None
 
 
-def refuses_with_tool_grammar(request: dict[str, object] | None) -> bool:
-    """Return whether llama.cpp from b12489 refuses this request: ignore_eos with tools that set a grammar."""
+def refuses_ignore_eos_with_tools(request: dict[str, object] | None) -> bool:
+    """Return whether a server that refuses ignore_eos with tools refuses this request.
+
+    tool_choice none turns the server's tool handling off, so it is accepted.
+    """
     return (
         request is not None
         and request.get("ignore_eos") is True

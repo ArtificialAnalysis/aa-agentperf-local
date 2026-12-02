@@ -64,7 +64,7 @@ async def test_cassette_survives_the_full_cli_pipeline(
     assert status == 0, captured.err
     assert orjson.loads(captured.out)["success"] is True
     assert [request.method for request in server.requests] == ["GET", "GET", "POST", "POST", "POST", "POST", "POST"]
-    # Probe with the field, control without it, the tool-grammar probe, then the two exact-policy turns.
+    # Probe with the field, control without it, the tools probe, then the two exact-policy turns.
     assert [request.asks_ignore_eos for request in server.requests if request.method == "POST"] == [
         True,
         False,

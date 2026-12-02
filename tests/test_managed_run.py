@@ -544,12 +544,12 @@ def test_a_runtime_that_drops_ignore_eos_runs_only_under_the_recorded_policy(
     assert _port_is_free(runtime.port)
 
 
-def test_a_llama_cpp_runtime_that_refuses_a_tool_grammar_runs_exact_with_tool_choice_none(
+def test_a_runtime_that_refuses_ignore_eos_with_tools_runs_exact_with_tool_choice_none(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """llama.cpp from b12489 refuses ignore_eos with tools; the managed run keeps exact through tool_choice none."""
-    runtime = _install_fake_runtime(tmp_path, monkeypatch, "llama-cpp", "--refuse-tool-grammar")
-    manifest_path = write_replay_workload(tmp_path / "workload", name="managed-tool-grammar")
+    """A runtime that refuses ignore_eos with tools keeps the exact policy through tool_choice none."""
+    runtime = _install_fake_runtime(tmp_path, monkeypatch, "llama-cpp", "--refuse-ignore-eos-with-tools")
+    manifest_path = write_replay_workload(tmp_path / "workload", name="managed-tools-with-ignore-eos")
     output_dir = tmp_path / "results"
 
     status = main(

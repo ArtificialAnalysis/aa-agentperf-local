@@ -197,7 +197,7 @@ def _listed_model_probe(base_url: str, model: str, api_key: SecretStr | None = N
 async def _server_default_tool_choice(
     base_url: str, model: str, client_backend: ClientBackend, api_key: SecretStr | None
 ) -> ToolChoice | None:
-    """Stand in for the tool-grammar probe of a server that accepts ignore_eos with tools."""
+    """Stand in for the tools probe of a server that accepts ignore_eos with tools."""
     del base_url, model, client_backend, api_key
     return None
 

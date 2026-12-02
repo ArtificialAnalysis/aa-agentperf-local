@@ -4,7 +4,7 @@
 - `model_entry`, `reported_context_tokens`: the model-list reading that managed readiness shares.
 - `is_ollama_endpoint`: two cheap GETs that name an Ollama server before any long probe.
 - `probe_ignore_eos`: the behavioral probe the exact policy depends on.
-- `probe_grammar_free_tool_choice`, `ToolGrammarConflict`: whether tool_choice none rescues exact
+- `probe_tools_with_ignore_eos`, `IgnoreEosToolConflict`: whether tool_choice none rescues exact
   turns that carry tools.
 - `exact_run_tool_choice`, `ToolChoiceProber`: the tool_choice a run sends, and the probe it asks.
 - `server_root`: the server address without its OpenAI-compatible path.
@@ -48,11 +48,13 @@ CONTEXT_PROBE_TIMEOUT_SECONDS = 5.0
 IGNORE_EOS_PROBE_OUTPUT_TOKENS = 512
 IGNORE_EOS_PROBE_TIMEOUT_SECONDS = 180.0
 IGNORE_EOS_PROBE_PROMPT = "Reply with exactly the word: hi"
-# llama.cpp refuses ignore_eos with a tool grammar while it sets up sampling, before any
-# token, and usage reports the prompt whatever the length, so one token answers both.
-TOOL_GRAMMAR_CHECK_OUTPUT_TOKENS = 1
-# One tool, so the server renders tool definitions and builds any tool-call grammar the
-# way it does for a replay turn.
+# A server rejects request options that conflict when it checks the request, before it
+# generates a token (llama.cpp b12887: HTTP 400 in 5 ms). Usage reports the prompt at any
+# length. So one token answers both questions. A server that fails only mid-generation
+# passes this check, and its turns fail in the replay instead.
+REFUSAL_CHECK_OUTPUT_TOKENS = 1
+# One tool, so the server renders tool definitions and applies its tool-call handling
+# the way it does for a replay turn.
 TOOL_CHOICE_PROBE_TOOL: JsonObject = {
     "type": "function",
     "function": {
@@ -456,7 +458,7 @@ async def probe_ignore_eos(
     )
 
 
-async def probe_grammar_free_tool_choice(
+async def probe_tools_with_ignore_eos(
     base_url: str,
     model: str,
     client_backend: ClientBackend,
@@ -464,15 +466,20 @@ async def probe_grammar_free_tool_choice(
 ) -> ToolChoice | None:
     """Return "none" when only tool_choice none lets an exact turn with tools run, else None.
 
-    llama.cpp from b12489 refuses ignore_eos on a request whose tools set a grammar, so it
-    fails every exact turn that carries tools. tool_choice none drops the grammar. The
-    replay sends each turn's recorded history and never reads the model's tool calls, so
-    the grammar changes nothing it measures. Only the prompt and the output length must
-    stay the same. The probe keeps the server default unless ignore_eos alone makes the
-    default refuse: the same request without it must succeed and the refusal must repeat,
-    so a transient error or an unrelated refusal changes nothing. It gives tool_choice none only when that request
-    runs to its whole budget with the prompt token count of the default, and otherwise
-    raises, because every exact turn with tools would fail.
+    The replay sends each turn's recorded history and never reads the model's tool calls.
+    So the server's tool-call handling (a decoding grammar, a call parser, a stop at a
+    parsed call) is not part of the measurement. Only the prompt and the output length
+    must stay the same. Some servers let that handling override ignore_eos. tool_choice
+    none switches the handling off, and the template still renders the tools. For
+    example, llama.cpp from b12489 refuses ignore_eos while a tool-call grammar is active.
+
+    The probe finds a refusal only. A one-word prompt does not make the model call a tool,
+    so it cannot see a server that stops at a parsed call. The probe keeps the server
+    default unless ignore_eos alone makes the default refuse: the same request without it
+    must succeed, and the refusal must repeat. So a transient error or an unrelated
+    refusal changes nothing. It gives tool_choice none only when that request runs to its
+    whole budget with the prompt token count of the default. Otherwise it raises, because
+    every exact turn with tools would fail.
     """
     client = streaming_client(
         client_backend,
@@ -481,45 +488,45 @@ async def probe_grammar_free_tool_choice(
         timeout_seconds=IGNORE_EOS_PROBE_TIMEOUT_SECONDS,
         max_connections=PROBE_MAX_CONNECTIONS,
     )
-    default_request = _tool_probe_request(model, ignore_eos=True, max_tokens=TOOL_GRAMMAR_CHECK_OUTPUT_TOKENS)
+    default_request = _tool_probe_request(model, ignore_eos=True, max_tokens=REFUSAL_CHECK_OUTPUT_TOKENS)
     try:
         if await _answer(client, default_request) is not ProbeFailure.REFUSED:
             return None
         rendered = await _answer(
-            client, _tool_probe_request(model, ignore_eos=False, max_tokens=TOOL_GRAMMAR_CHECK_OUTPUT_TOKENS)
+            client, _tool_probe_request(model, ignore_eos=False, max_tokens=REFUSAL_CHECK_OUTPUT_TOKENS)
         )
-        # Only a refusal that ignore_eos causes, and that repeats, is the grammar conflict.
+        # Only a refusal that ignore_eos causes, and that repeats, is this conflict.
         if not isinstance(rendered, ProbeAnswer) or await _answer(client, default_request) is not ProbeFailure.REFUSED:
             return None
-        grammar_free = await _answer(
+        none_answer = await _answer(
             client,
             _tool_probe_request(model, ignore_eos=True, max_tokens=IGNORE_EOS_PROBE_OUTPUT_TOKENS, tool_choice="none"),
         )
     finally:
         await client.close()
-    problem = _grammar_free_problem(rendered, grammar_free)
+    problem = _tool_choice_none_problem(rendered, none_answer)
     if problem is None:
         return "none"
-    raise ToolGrammarConflict(
+    raise IgnoreEosToolConflict(
         f"the server refuses ignore_eos on a request with tools, and tool_choice none {problem}; "
         "use the recorded output-token policy"
     )
 
 
-class ToolGrammarConflict(RuntimeError):
+class IgnoreEosToolConflict(RuntimeError):
     """Report a server whose exact turns with tools fail, and that tool_choice none cannot rescue."""
 
 
-def _grammar_free_problem(rendered: ProbeAnswer, grammar_free: ProbeOutcome) -> str | None:
+def _tool_choice_none_problem(rendered: ProbeAnswer, none_answer: ProbeOutcome) -> str | None:
     """Say why tool_choice none cannot stand in for the default, or None when it can."""
-    if not isinstance(grammar_free, ProbeAnswer):
+    if not isinstance(none_answer, ProbeAnswer):
         return "is refused too"
-    if rendered.prompt_tokens is None or grammar_free.prompt_tokens is None:
+    if rendered.prompt_tokens is None or none_answer.prompt_tokens is None:
         return "cannot be checked, because the server reports no prompt token count"
-    if rendered.prompt_tokens != grammar_free.prompt_tokens:
-        return f"changes the prompt from {rendered.prompt_tokens} to {grammar_free.prompt_tokens} tokens"
-    if not grammar_free.spent_whole_budget:
-        return f"stops at {grammar_free.completion_tokens} of {IGNORE_EOS_PROBE_OUTPUT_TOKENS} tokens"
+    if rendered.prompt_tokens != none_answer.prompt_tokens:
+        return f"changes the prompt from {rendered.prompt_tokens} to {none_answer.prompt_tokens} tokens"
+    if not none_answer.spent_whole_budget:
+        return f"stops at {none_answer.completion_tokens} of {IGNORE_EOS_PROBE_OUTPUT_TOKENS} tokens"
     return None
 
 
@@ -534,7 +541,7 @@ async def exact_run_tool_choice(
     *,
     output_token_policy: OutputTokenPolicy,
     chosen: ToolChoice | None,
-    prober: ToolChoiceProber = probe_grammar_free_tool_choice,
+    prober: ToolChoiceProber = probe_tools_with_ignore_eos,
 ) -> ToolChoice | None:
     """Return the tool_choice a run sends: the user's choice, else what the server needs.
 
