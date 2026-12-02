@@ -55,6 +55,7 @@ class LocalSseServer:
         keep_alive: bool = False,
         models: tuple[str, ...] = (),
         served_context_tokens: int | None = None,
+        owned_by: str | None = None,
         honours_ignore_eos: bool = True,
         rejects_ignore_eos: bool = False,
         answers_as_ollama: bool = False,
@@ -75,6 +76,7 @@ class LocalSseServer:
             raise ValueError("localhost SSE server needs at least one response")
         self._models = models
         self._served_context_tokens = served_context_tokens
+        self._owned_by = owned_by
         self._status = status
         self._response_headers = response_headers
         self._first_chunk_delay_seconds = first_chunk_delay_seconds
@@ -119,6 +121,8 @@ class LocalSseServer:
             entry: dict[str, str | dict[str, int]] = {"id": model, "object": "model"}
             if self._served_context_tokens is not None:
                 entry["meta"] = {"n_ctx": self._served_context_tokens}
+            if self._owned_by is not None:
+                entry["owned_by"] = self._owned_by
             entries.append(entry)
         return orjson.dumps({"object": "list", "data": entries})
 

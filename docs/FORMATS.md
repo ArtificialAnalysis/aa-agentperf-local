@@ -92,9 +92,10 @@ Normalization scales the first-to-last token interval to the recorded target
 while preserving non-generation latency. The first token arrives with the first
 chunk that carries a choice; for Splash, which sends chunks during prefill, it
 arrives with the first visible output. The last token arrives with the last chunk
-that carries a choice. Visible text does not bound the interval, because special
-tokens and parsed markup reach the client as no text. Time to first token uses
-the same first token. Raw values are always retained.
+that carries a choice, not the last visible text, because special tokens and
+parsed markup reach the client as no text. Time to first token uses the same
+first token. The framework comes from the managed recipe, the attached-server
+description, or a Splash model listing; any other server is treated like vLLM. Raw values are always retained.
 A short-output warning is recorded when observed output is less than half of a
 positive target.
 

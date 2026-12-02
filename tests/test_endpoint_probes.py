@@ -103,6 +103,25 @@ async def test_context_probe_reports_the_served_length_or_why_it_holds_none(
     assert result.reason is expected_reason
 
 
+@pytest.mark.parametrize(
+    ("owned_by", "expected_framework"),
+    (
+        pytest.param("splash", "splash", id="splash"),
+        pytest.param("vllm", None, id="other"),
+        pytest.param(None, None, id="unnamed"),
+    ),
+)
+async def test_context_probe_names_splash_from_its_model_listing(
+    owned_by: str | None, expected_framework: str | None
+) -> None:
+    async with LocalSseServer(
+        (SSE_OK_RESPONSE,), models=(MODEL,), served_context_tokens=131_072, owned_by=owned_by
+    ) as server:
+        result = await asyncio.to_thread(probe_served_context_tokens, server.base_url, MODEL)
+
+    assert result.listed_framework == expected_framework
+
+
 async def test_probes_of_an_unreachable_server_record_no_answer() -> None:
     """A server that never answers gets one ignore_eos attempt, not two, and no context."""
     async with LocalSseServer((SSE_OK_RESPONSE,)) as stub:

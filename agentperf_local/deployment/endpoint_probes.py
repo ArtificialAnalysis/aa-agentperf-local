@@ -24,6 +24,7 @@ from agentperf_local.client.protocol import CompletionClient, CompletionError
 from agentperf_local.client.request import CompletionRequest
 from agentperf_local.common.json_fields import lenient_integer
 from agentperf_local.common.json_types import JsonObject, JsonValue, normalize_json_object
+from agentperf_local.deployment.catalog import DeploymentFramework
 from agentperf_local.metrics.decode import StreamChunk, decode_sse_reads
 from agentperf_local.metrics.response import parse_response_channels
 from agentperf_local.provenance.context import ContextObservationReason
@@ -150,6 +151,8 @@ class ContextProbeResult(BaseModel, frozen=True):
 
     observed_tokens: int | None
     reason: ContextObservationReason
+    # The framework the model listing names. Only Splash names itself, through owned_by.
+    listed_framework: DeploymentFramework | None = None
 
     @property
     def endpoint_answered(self) -> bool:
@@ -160,8 +163,10 @@ class ContextProbeResult(BaseModel, frozen=True):
         )
 
 
-def _unobserved(reason: ContextObservationReason) -> ContextProbeResult:
-    return ContextProbeResult(observed_tokens=None, reason=reason)
+def _unobserved(
+    reason: ContextObservationReason, listed_framework: DeploymentFramework | None = None
+) -> ContextProbeResult:
+    return ContextProbeResult(observed_tokens=None, reason=reason, listed_framework=listed_framework)
 
 
 def probe_served_context_tokens(base_url: str, model: str, api_key: SecretStr | None = None) -> ContextProbeResult:
@@ -189,12 +194,15 @@ def probe_served_context_tokens(base_url: str, model: str, api_key: SecretStr | 
         if entry is None:
             return _unobserved(ContextObservationReason.MODEL_NOT_LISTED)
         served = reported_context_tokens(client, base_url, entry)
+    listed_framework: DeploymentFramework | None = "splash" if entry.get("owned_by") == SPLASH_MODEL_OWNER else None
     if served is None:
-        return _unobserved(ContextObservationReason.CONTEXT_NOT_REPORTED)
+        return _unobserved(ContextObservationReason.CONTEXT_NOT_REPORTED, listed_framework)
     if served <= 0:
         # A nonsense report is recorded as unobserved so it cannot crash the run.
-        return _unobserved(ContextObservationReason.NON_POSITIVE_CONTEXT)
-    return ContextProbeResult(observed_tokens=served, reason=ContextObservationReason.REPORTED)
+        return _unobserved(ContextObservationReason.NON_POSITIVE_CONTEXT, listed_framework)
+    return ContextProbeResult(
+        observed_tokens=served, reason=ContextObservationReason.REPORTED, listed_framework=listed_framework
+    )
 
 
 class IgnoreEosSupport(StrEnum):

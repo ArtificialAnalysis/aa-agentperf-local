@@ -73,7 +73,7 @@ from agentperf_local.deployment.endpoint_probes import (
     probe_served_context_tokens,
     require_measurable_exact_policy,
 )
-from agentperf_local.deployment.frameworks import framework_offers
+from agentperf_local.deployment.frameworks import first_chunk_carries_first_token, framework_offers
 from agentperf_local.deployment.managed import (
     DEPLOYMENT_LOG_FILENAME,
     DEPLOYMENT_RECORD_FILENAME,
@@ -461,8 +461,6 @@ def run_command(namespace: argparse.Namespace) -> int:
     snapshot = read_selected_hardware(namespace)
     # Checked before any endpoint contact, so a wrong description costs no run.
     attached_server = _attached_server(namespace, snapshot, config.base_url)
-    if attached_server is not None:
-        config = replace_fields(config, framework=attached_server.framework)
     context = create_attached_submission_context(manifest_path, config.model)
     binding = create_measurement_binding(
         context,
@@ -478,6 +476,9 @@ def run_command(namespace: argparse.Namespace) -> int:
         config.model,
         api_key=config.api_key,
     )
+    # A description names the framework. Without one, Splash still names itself in its model listing.
+    framework = attached_server.framework if attached_server is not None else probe.listed_framework
+    config = replace_fields(config, first_chunk_is_first_token=first_chunk_carries_first_token(framework))
     run_context = RunContextFacts(
         requested_tokens=BENCHMARK_CONTEXT_TOKENS,
         observed_tokens=probe.observed_tokens,

@@ -193,7 +193,6 @@ def test_fragmented_multi_event_sse_reconstructs_channels_usage_and_metrics() ->
         started_at=10.0,
         ended_at=10.8,
         token_counter=CharacterCounter(),
-        framework=None,
     )
 
     assert len(chunks) == len(events) - 1
@@ -284,32 +283,9 @@ def test_midstream_server_error_fails_the_turn(error: JsonObject, expected_detai
             started_at=0.9,
             ended_at=1.2,
             token_counter=CharacterCounter(),
-            framework=None,
         )
 
     assert str(failure.value) == f"server stream reported an error: {expected_detail}"
-
-
-def test_tool_registration_metadata_does_not_start_splash_token_timing() -> None:
-    registration = _sse(_chunk({"tool_calls": [{"index": 0, "id": "call-1"}]}))
-    arguments = _sse(_chunk({"tool_calls": [{"index": 0, "function": {"arguments": "{}"}}]}))
-    result = CompletionResult(
-        reads=(
-            RawRead(timestamp=20.1, data=registration),
-            RawRead(timestamp=20.3, data=arguments),
-        ),
-        aborted=False,
-    )
-
-    metrics = measure_request(
-        result,
-        started_at=20.0,
-        ended_at=20.5,
-        token_counter=CharacterCounter(),
-        framework="splash",
-    )
-
-    assert metrics.time_to_first_token == pytest.approx(0.3)
 
 
 @pytest.mark.parametrize("index", [None, True, "0", -1], ids=("missing", "boolean", "text", "negative"))
@@ -484,7 +460,6 @@ async def test_rust_client_read_timestamps_follow_start_on_a_kept_alive_connecti
                     started_at=started_at,
                     ended_at=ended_at,
                     token_counter=CharacterCounter(),
-                    framework=None,
                 )
 
                 assert result.reads
@@ -574,14 +549,12 @@ async def test_rust_and_python_clients_have_equivalent_raw_results() -> None:
         started_at=python_started_at,
         ended_at=python_ended_at,
         token_counter=CharacterCounter(),
-        framework=None,
     )
     rust_metrics = measure_request(
         rust_result,
         started_at=rust_started_at,
         ended_at=rust_ended_at,
         token_counter=CharacterCounter(),
-        framework=None,
     )
     assert rust_metrics.prompt_tokens == python_metrics.prompt_tokens
     assert rust_metrics.cached_prompt_tokens == python_metrics.cached_prompt_tokens

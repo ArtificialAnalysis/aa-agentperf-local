@@ -8,17 +8,16 @@ import pytest
 from agentperf_local.client.protocol import CompletionResult, RawRead
 from agentperf_local.common.json_types import JsonObject
 from agentperf_local.metrics.request import measure_request
-from agentperf_local.submission.contract import Framework
 from tests.token_counter import CharacterCounter
 
 
-def _event(delta: JsonObject) -> bytes:
+def _event(delta: JsonObject, *, finish_reason: str | None = None) -> bytes:
     payload: JsonObject = {
         "choices": [
             {
                 "index": 0,
                 "delta": delta,
-                "finish_reason": None,
+                "finish_reason": finish_reason,
             }
         ]
     }
@@ -41,57 +40,62 @@ def _usage_event(
     return b"data: " + orjson.dumps(payload) + b"\n\n"
 
 
-def _finish_event() -> bytes:
-    payload: JsonObject = {"choices": [{"index": 0, "delta": {}, "finish_reason": "length"}]}
-    return b"data: " + orjson.dumps(payload) + b"\n\n"
-
-
 ROLE = _event({"role": "assistant", "content": ""})
+FINISH = _event({}, finish_reason="length")
 
 
 @pytest.mark.parametrize(
-    ("framework", "reads", "expected_first_token", "expected_generation_time"),
+    ("first_chunk_is_first_token", "reads", "expected_first_token", "expected_generation_time"),
     [
         (
-            "vllm",
+            True,
             (
                 RawRead(timestamp=10.1, data=ROLE),
                 RawRead(timestamp=10.5, data=_event({"content": "drift"})),
-                RawRead(timestamp=10.8, data=_finish_event()),
+                RawRead(timestamp=10.8, data=FINISH),
                 RawRead(timestamp=10.9, data=_usage_event(10, 40)),
             ),
             0.1,
             0.7,
         ),
         (
-            "vllm",
+            True,
             (
                 RawRead(timestamp=10.1, data=ROLE),
-                RawRead(timestamp=10.6, data=_finish_event() + _usage_event(10, 40)),
+                RawRead(timestamp=10.6, data=FINISH + _usage_event(10, 40)),
             ),
             0.1,
             0.5,
         ),
         (
-            "splash",
+            False,
             (
                 RawRead(timestamp=10.01, data=ROLE),
                 RawRead(timestamp=10.2, data=_event({})),
                 RawRead(timestamp=10.5, data=_event({"content": "one"})),
                 RawRead(timestamp=10.6, data=_event({"content": "two"})),
-                RawRead(timestamp=10.8, data=_finish_event() + _usage_event(10, 4)),
+                RawRead(timestamp=10.8, data=FINISH + _usage_event(10, 4)),
             ),
             0.5,
             0.3,
         ),
         (
+            False,
+            (
+                RawRead(timestamp=10.1, data=_event({"tool_calls": [{"index": 0, "id": "call-1"}]})),
+                RawRead(timestamp=10.3, data=_event({"tool_calls": [{"index": 0, "function": {"arguments": "{}"}}]})),
+            ),
+            0.3,
             None,
+        ),
+        (
+            True,
             (RawRead(timestamp=10.2, data=_event({"content": "one"})),),
             0.2,
             None,
         ),
         (
-            None,
+            True,
             (RawRead(timestamp=10.2, data=_event({"content": "one"}) + _event({"content": "two"})),),
             0.2,
             0.0,
@@ -101,12 +105,13 @@ ROLE = _event({"role": "assistant", "content": ""})
         "hidden-tokens-stay-in-window",
         "no-visible-output",
         "splash-chunks-during-prefill",
+        "splash-tool-registration-is-not-output",
         "one-chunk",
         "two-events-in-one-read",
     ),
 )
 def test_token_window_runs_from_first_token_chunk_to_last_choice_chunk(
-    framework: Framework | None,
+    first_chunk_is_first_token: bool,
     reads: tuple[RawRead, ...],
     expected_first_token: float,
     expected_generation_time: float | None,
@@ -116,7 +121,7 @@ def test_token_window_runs_from_first_token_chunk_to_last_choice_chunk(
         started_at=10.0,
         ended_at=11.0,
         token_counter=CharacterCounter(),
-        framework=framework,
+        first_chunk_is_first_token=first_chunk_is_first_token,
     )
 
     assert metrics.time_to_first_token == pytest.approx(expected_first_token)
@@ -151,7 +156,6 @@ def test_rejects_invalid_request_timestamps(
             started_at=started_at,
             ended_at=ended_at,
             token_counter=CharacterCounter(),
-            framework=None,
         )
 
 
@@ -181,7 +185,6 @@ def test_rejects_invalid_server_usage(
             started_at=10.0,
             ended_at=11.0,
             token_counter=CharacterCounter(),
-            framework=None,
         )
 
 
@@ -196,7 +199,6 @@ def test_accepts_integral_float_server_usage() -> None:
         started_at=10.0,
         ended_at=11.0,
         token_counter=CharacterCounter(),
-        framework=None,
     )
 
     assert metrics.prompt_tokens == 11
@@ -216,7 +218,6 @@ def test_reads_cached_prompt_token_usage_after_stream_close() -> None:
         started_at=10.0,
         ended_at=11.0,
         token_counter=CharacterCounter(),
-        framework=None,
     )
 
     assert metrics.cached_prompt_tokens == 8
@@ -236,5 +237,4 @@ def test_rejects_invalid_cached_prompt_token_usage(cached_tokens: int | float | 
             started_at=10.0,
             ended_at=11.0,
             token_counter=CharacterCounter(),
-            framework=None,
         )

@@ -199,7 +199,7 @@ def token_timestamp_range(
 
     The first token arrives with the first chunk that carries a choice, or with the
     first visible output when the server sends chunks before its first token. The
-    last token arrives with the last chunk that carries a choice. The usage-only chunk
+    last token arrives with the last chunk that carries a choice; the usage-only chunk
     does not count. Visible output cannot mark the last token: special tokens and parsed
     markup reach the client as no text, but the server still counts them.
     """
@@ -207,8 +207,8 @@ def token_timestamp_range(
     first_index = next((index for index, chunk in enumerate(chunks) if is_first_token(chunk)), None)
     if first_index is None:
         return None, None
-    last: float | None = None
-    for chunk in chunks[first_index + 1 :]:
-        if _has_choice(chunk):
-            last = chunk.timestamp
+    last = next(
+        (chunks[index].timestamp for index in range(len(chunks) - 1, first_index, -1) if _has_choice(chunks[index])),
+        None,
+    )
     return chunks[first_index].timestamp, last

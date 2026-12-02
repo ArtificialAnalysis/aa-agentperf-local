@@ -12,6 +12,7 @@ import pytest
 
 from agentperf_local.client.protocol import CompletionResult, RawRead
 from agentperf_local.client.request import CompletionRequest
+from agentperf_local.common.models import replace_fields
 from agentperf_local.replay.config import OutputTokenPolicy, RunConfig, ToolReplayMode
 from agentperf_local.replay.runner import (
     ImageProbe,
@@ -434,6 +435,56 @@ async def test_length_capped_turns_succeed_with_padded_done_sentinel(tmp_path: P
     assert [turn.error for turn in result.turns] == [None, None, None]
     assert [turn.metrics.channels.finish_reason for turn in result.turns if turn.metrics is not None] == ["length"] * 3
     assert result.success is True
+
+
+# A Splash-shaped stream: a role chunk at admission, then output, then the finish.
+SPLASH_SHAPED_READS = (
+    b'data: {"choices":[{"delta":{"role":"assistant","content":""}}]}\n\n',
+    b'data: {"choices":[{"delta":{"content":"ok"}}]}\n\n',
+    SSE_RESPONSE,
+)
+# Keeps consecutive reads at distinct arrival times.
+READ_GAP_SECONDS = 0.001
+
+
+@dataclass
+class _ChunkedClient:
+    """Return each read with its own arrival time, and remember those times."""
+
+    timestamps: list[float] = field(default_factory=list)
+
+    async def complete(
+        self,
+        request: CompletionRequest,
+        abort: asyncio.Event | None = None,
+    ) -> CompletionResult:
+        reads: list[RawRead] = []
+        for data in SPLASH_SHAPED_READS:
+            sleep(READ_GAP_SECONDS)
+            reads.append(RawRead(timestamp=perf_counter(), data=data))
+        self.timestamps = [read.timestamp for read in reads]
+        return CompletionResult(reads=tuple(reads), aborted=False)
+
+    async def close(self) -> None:
+        return None
+
+
+@pytest.mark.parametrize(("first_chunk_is_first_token", "first_token_read"), [(True, 0), (False, 1)])
+async def test_the_run_config_decides_which_chunk_marks_the_first_token(
+    tmp_path: Path, first_chunk_is_first_token: bool, first_token_read: int
+) -> None:
+    client = _ChunkedClient()
+
+    result = await run_manifest(
+        _write_replay(tmp_path),
+        replace_fields(ISOLATION_OFF_CONFIG, first_chunk_is_first_token=first_chunk_is_first_token),
+        client=client,
+        token_counter=_FakeTokenCounter(),
+    )
+
+    metrics = result.turns[-1].metrics
+    assert metrics is not None
+    assert metrics.time_to_first_token == client.timestamps[first_token_read] - metrics.started_at
 
 
 @dataclass
