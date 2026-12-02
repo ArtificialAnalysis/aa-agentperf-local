@@ -1,0 +1,78 @@
+profile_id: inkling2-mini-oq4e-mtp-omlx-m5-pro
+as_of: '2026-12-01'
+model_name: Inkling 2 Mini
+quantization: oQ4e
+model_release_slug: inkling-2-mini
+hf_repository: mlx-community/Inkling-2-Mini-oQ4e-mtp
+hf_revision: 3eea042751cd296b7266628a8342c1749242e1fe
+devices:
+- apple-silicon
+tool_call_parser: inkling
+reasoning_parser: inkling
+thinking_policy: enabled
+# oMLX's Lightning MTP drafts with the DSpark head bundled in mtp.safetensors.
+speculation_policy: enabled-dspark-draft
+deployment:
+  artifact_kind: safetensors-repository
+  artifacts:
+  - filename: chat_template.jinja
+    sha256: 53a9035f3255945704b5857657cfb00c1165090c0641c4f782a0cbf268cc16dc
+    size_bytes: 6868
+  - filename: config.json
+    sha256: 748bb4b83536f53a6088efa7c227a0ff33a0177214b306d46e6659d0ffa058a4
+    size_bytes: 24033
+  - filename: generation_config.json
+    sha256: a08737c07a65a8fdf69f7cf086576210e5aad4b241437090b26d7b0c4f7905f7
+    size_bytes: 98
+  - filename: model-00001-of-00004.safetensors
+    sha256: 373cb3fc7ac7062b26c5e0b7076ababf0a1e30e645559a5459bb02bc04a9c52d
+    size_bytes: 5077690550
+  - filename: model-00002-of-00004.safetensors
+    sha256: 707f7027e43c4c8fd44acc14a8809acbacea8096c13599461ab2df95367ed9fb
+    size_bytes: 5063799732
+  - filename: model-00003-of-00004.safetensors
+    sha256: 913fd1e825cc296957c77ae05e0fac846ce8359dd343a36cd4bd069f87c748dc
+    size_bytes: 5256611079
+  - filename: model-00004-of-00004.safetensors
+    sha256: fefe61b2e58b41aabc44e1113c8d903aac0fb2472322eaba0bba78fc75de1ada
+    size_bytes: 813590578
+  - filename: model.safetensors.index.json
+    sha256: b4004624596ed521094a7b2c054e12687d91a85082d5cb73e8b4935b96488e7d
+    size_bytes: 90429
+  - filename: mtp.safetensors
+    sha256: 7c3b651317f01f73bcf4e1dceba66ef8b7e1a1eac6bc171e882e690a4b10a1d2
+    size_bytes: 635801416
+  - filename: processor_config.json
+    sha256: d7350adce18c8be4b607f261c8f0f7eabbf720bb7aaf648a43d4f8372bbacc2d
+    size_bytes: 461
+  - filename: special_tokens_map.json
+    sha256: c16f44b3594563d82743ddb0417a2be1bfe3e2000dfad2da4b8f32554593e1a0
+    size_bytes: 529
+  - filename: tokenizer.json
+    sha256: 7f332727f9a3f093dd452a39cc978e6757627e5dad1b0673aa4e75174f236dd6
+    size_bytes: 26178678
+  - filename: tokenizer_config.json
+    sha256: bf09342d285139fd37ce10c70878af1d52cb390e9901e10248654293a80ee636
+    size_bytes: 13235
+  context_tokens: 65536
+  frameworks:
+  - omlx
+  memory:
+    # oMLX's Inkling model gives each of the 48 layer passes a plain KV cache, windowed
+    # layers included, so all 48 count as full attention. Its paged cache moves blocks
+    # to SSD, so this is an upper bound: the full replay peaked at a 23 GB footprint
+    # at a 59,638-token context, under this floor.
+    full_attention_layers: 48
+    full_kv_heads: 8
+    full_kv_head_dimension: 128
+    sliding_attention_layers: 0
+    sliding_kv_heads: 0
+    sliding_kv_head_dimension: 0
+    sliding_cached_tokens: 0
+    kv_bytes_per_scalar: 2
+    recurrent_state_slots: 0
+    constant_state_bytes: 0
+    # MLX compute buffers, the DSpark draft's cache and the short-convolution state.
+    runtime_overhead_bytes: 2147483648
+  runtime_versions:
+    omlx: 0.8.4

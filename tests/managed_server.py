@@ -37,6 +37,13 @@ STARTUP_LINES = {
     "vulkan": "using device Vulkan0 (fixture); Vulkan0 model buffer size = 1 MiB; offloaded 1/1 layers to GPU",
 }
 SPLASH_STARTUP_LINE = "20:59:43 Kernel policy for GPU family 10 with 20 cores."
+OMLX_STARTUP_LINE = "2026-12-01 19:50:57,119 - omlx.engine_pool - INFO - Loaded model: {alias} (actual: 16.76GB)"
+OMLX_DRAFTER_LINE = (
+    "2026-12-01 19:50:57,113 - omlx.engine.vlm - INFO - DFlash drafter attached to engine: {path} (kind=dspark)"
+)
+# oMLX lists a pinned model before it has loaded it, and /health answers 503 until then.
+# It logs the load as it finishes, so readiness that skips /health finds no load line.
+OMLX_LOADING_HEALTH_CHECKS = 2
 
 
 def _events_for(body: bytes, honors_ignore_eos: bool) -> tuple[bytes, ...]:
@@ -54,7 +61,10 @@ def _handler(
     backend: str,
     honors_ignore_eos: bool,
     refuse_ignore_eos_with_tools: bool,
+    omlx_drafter_path: str | None,
 ) -> type[BaseHTTPRequestHandler]:
+    health_checks = 0
+
     class ModelHandler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
             if self.path != "/v1/chat/completions":
@@ -73,6 +83,18 @@ def _handler(
                 time.sleep(EVENT_DELAY_SECONDS)
 
         def do_GET(self) -> None:
+            nonlocal health_checks
+            if backend == "omlx" and self.path == "/health":
+                health_checks += 1
+                if health_checks <= OMLX_LOADING_HEALTH_CHECKS:
+                    self.send_error(HTTPStatus.SERVICE_UNAVAILABLE)
+                    return
+                if health_checks == OMLX_LOADING_HEALTH_CHECKS + 1:
+                    if omlx_drafter_path is not None:
+                        print(OMLX_DRAFTER_LINE.format(path=omlx_drafter_path), file=sys.stderr, flush=True)
+                    print(OMLX_STARTUP_LINE.format(alias=model_alias), file=sys.stderr, flush=True)
+                self._send_json(b'{"status":"healthy"}')
+                return
             if backend == "splash" and self.path == "/status":
                 # Splash lists its models without a context and reports it on its status endpoint.
                 status = {} if served_context_tokens is None else {"maximum_context_tokens": served_context_tokens}
@@ -86,7 +108,7 @@ def _handler(
                 model["owned_by"] = "splash"
             elif served_context_tokens is not None:
                 # llama.cpp reports the served context under meta; SGLang reports max_model_len.
-                if backend in ("sglang", "vllm"):
+                if backend in ("sglang", "vllm", "omlx"):
                     model["max_model_len"] = served_context_tokens
                 else:
                     model["meta"] = {"n_ctx": served_context_tokens}
@@ -115,9 +137,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--hide-ctx", action="store_true", help="omit the served context like a silent server")
     parser.add_argument("--platform", choices=tuple(STARTUP_LINES), default="metal")
     parser.add_argument("--device")
-    parser.add_argument("--backend", default="llama-cpp", choices=("llama-cpp", "sglang", "vllm", "splash"))
+    parser.add_argument("--backend", default="llama-cpp", choices=("llama-cpp", "sglang", "vllm", "splash", "omlx"))
     parser.add_argument("--token-pool", type=int, default=DEFAULT_SERVED_CONTEXT_TOKENS)
     parser.add_argument("--drop-ignore-eos", action="store_true", help="stop early like a server without ignore_eos")
+    parser.add_argument("--omlx-drafter-path", help="log oMLX's drafter line for this model folder")
     parser.add_argument(
         "--refuse-ignore-eos-with-tools", action="store_true", help="refuse ignore_eos on a request with tools"
     )
@@ -147,7 +170,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"GPU KV cache size: {token_pool} tokens", file=sys.stderr, flush=True)
     elif backend == "splash":
         print(SPLASH_STARTUP_LINE, file=sys.stderr, flush=True)
-    else:
+    elif backend != "omlx":
         print(STARTUP_LINES[namespace.platform].replace("1/1", offloaded), file=sys.stderr, flush=True)
     server = ThreadingHTTPServer(
         ("127.0.0.1", port),
@@ -157,6 +180,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             backend,
             not namespace.drop_ignore_eos,
             namespace.refuse_ignore_eos_with_tools,
+            namespace.omlx_drafter_path,
         ),
     )
     try:

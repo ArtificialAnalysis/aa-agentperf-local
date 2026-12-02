@@ -54,6 +54,7 @@ TOOL_CALL_LENGTH_CAPPED_RESPONSE = (
     b"data: [DONE]\n\n"
 )
 SYNTHETIC_FAILURE_CALL = 2
+TOOL_CALLS_SHORT = "exact output policy: server finished with 'tool_calls' instead of generating the full length"
 # The fake responses below stop on their own, which only the recorded policy allows;
 # the exact policy has its own tests further down.
 ISOLATION_OFF_CONFIG = RunConfig(
@@ -384,8 +385,20 @@ async def test_exact_policy_asks_for_each_recorded_length_with_eos_ignored(tmp_p
         (7, "length", None),
         (7, "stop", "exact output policy: server finished with 'stop' instead of generating the full length"),
         (3, "length", "exact output policy: server reported 3 output tokens for a 7-token request"),
+        # oMLX labels a full-length response that holds a parsed tool call "tool_calls".
+        (7, "tool_calls", None),
+        (3, "tool_calls", TOOL_CALLS_SHORT),
+        # A count above the cap is a miscount, not proof the response ran to it.
+        (8, "tool_calls", TOOL_CALLS_SHORT),
     ],
-    ids=("full-length", "stopped-early", "under-reported"),
+    ids=(
+        "full-length",
+        "stopped-early",
+        "under-reported",
+        "tool-call-at-full-length",
+        "tool-call-stopped-early",
+        "tool-call-over-counted",
+    ),
 )
 async def test_exact_policy_requires_the_full_length_from_every_turn(
     tmp_path: Path, completion_tokens: int, finish_reason: str, expected_error: str | None

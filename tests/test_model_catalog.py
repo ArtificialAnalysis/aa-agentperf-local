@@ -24,6 +24,7 @@ CATALOG_PATH = BUNDLED_RECIPES_ROOT
 GEMMA_RECIPE = Path("gemma-4-12b", "any", "gemma4-12b-it-q4-0.yaml")
 METAL_RECIPE = Path("qwen3-8-27b", "m5-pro", "qwen38-27b-q4-k-m-mtp-m5-pro.yaml")
 SPLASH_RECIPE = Path("qwen3-8-27b", "m5-pro", "qwen38-27b-splash-dflash.yaml")
+OMLX_RECIPE = Path("inkling-2-mini", "m5-pro", "inkling2-mini-oq4e-mtp-omlx-m5-pro.yaml")
 
 
 def test_bundled_catalog_matches_its_pinned_digest() -> None:
@@ -62,6 +63,7 @@ def test_loads_recipes_as_typed_records_in_path_order() -> None:
         ("gpt-oss-120b-mxfp4", "b5c939de8f754692c1647ca79fbf85e8c1e70f8a"),
         ("inkling2-mini-nvfp4-dspark-dgx-spark", "fcd43a4241eb71e9f56f5f4d4bb125438cc613d9"),
         ("inkling2-mini-nvfp4-dspark-m5-pro", "0bdc580634ceac4c4d921f452777bf44228de9af"),
+        ("inkling2-mini-oq4e-mtp-omlx-m5-pro", "3eea042751cd296b7266628a8342c1749242e1fe"),
         ("inkling2-mini-nvfp4-dspark-rtx5090", "0bdc580634ceac4c4d921f452777bf44228de9af"),
         ("lfm25-24b-a2b-qad-q4-0-dgx-spark", "0912d33141f77e10705345a6732bfd83f0252fdc"),
         ("lfm25-24b-a2b-qad-q4-0-m5-pro", "0912d33141f77e10705345a6732bfd83f0252fdc"),
@@ -164,6 +166,11 @@ def test_loads_recipes_as_typed_records_in_path_order() -> None:
     assert splash.deployment.artifact_kind == "splash-package"
     assert splash.deployment.frameworks == ("splash",)
     assert splash.deployment.runtime_version_for("splash") == "1.2.1"
+    # oMLX serves MLX weights on Apple Silicon and pins its release the same way.
+    omlx = _named(catalog, "inkling2-mini-oq4e-mtp-omlx-m5-pro")
+    assert omlx.devices == ("apple-silicon",)
+    assert omlx.deployment.frameworks == ("omlx",)
+    assert omlx.deployment.runtime_version_for("omlx") == "0.8.4"
 
 
 def test_managed_candidate_can_limit_hardware_and_framework_compatibility() -> None:
@@ -262,6 +269,7 @@ def test_managed_frameworks_must_be_a_unique_canonical_subset(case: str) -> None
         ("splash-other-runtime", "a Splash package is served by Splash alone"),
         ("splash-missing-manifest", "a Splash package recipe must pin manifest.json"),
         ("splash-missing-draft", "a Splash package recipe must pin files under draft/"),
+        ("omlx-beside-vllm", "an MLX weights recipe is served by oMLX alone"),
     ],
 )
 def test_rejects_malformed_or_promoted_recipes(tmp_path: Path, case: str, message: str) -> None:
@@ -355,6 +363,12 @@ def test_rejects_malformed_or_promoted_recipes(tmp_path: Path, case: str, messag
                 if not (isinstance(artifact, dict) and str(artifact.get("filename")).startswith(dropped))
             ]
         _write(root, SPLASH_RECIPE, splash)
+    elif case == "omlx-beside-vllm":
+        omlx = _read(root, OMLX_RECIPE)
+        deployment = omlx.get("deployment")
+        assert isinstance(deployment, dict)
+        deployment["frameworks"] = ["vllm", "omlx"]
+        _write(root, OMLX_RECIPE, omlx)
     if case not in ("unquoted-as-of", "misnamed-file", "stray-file", "flat-recipe"):
         _write(root, GEMMA_RECIPE, gemma)
 

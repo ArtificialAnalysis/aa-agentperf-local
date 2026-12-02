@@ -20,6 +20,7 @@ from agentperf_local.common.durable_files import (
     write_new_file,
 )
 from agentperf_local.common.identity import sha256_bytes
+from agentperf_local.common.json_fields import one_of
 from agentperf_local.common.json_types import normalize_json, pretty_json_bytes
 from agentperf_local.common.models import read_record
 from agentperf_local.deployment.attached_server import (
@@ -28,6 +29,8 @@ from agentperf_local.deployment.attached_server import (
     AttachedServer,
     read_attached_server,
 )
+from agentperf_local.deployment.catalog import DeploymentFramework
+from agentperf_local.deployment.frameworks import framework_display_name
 from agentperf_local.deployment.managed import (
     DEPLOYMENT_RECORD_FILENAME,
     MAX_DEPLOYMENT_RECORD_BYTES,
@@ -55,6 +58,7 @@ from agentperf_local.submission.contract import (
     CacheIsolationMode,
     CappedOutputPolicy,
     Client,
+    Framework,
     Hardware,
     ManagedDeployment,
     OutputTokenFallback,
@@ -344,6 +348,22 @@ def _bound_file(results_dir: Path, filename: str, max_bytes: int, binding: Measu
     return encoded
 
 
+# The frameworks the submission service's spec accepts; a run on any other stays local.
+SUBMISSION_FRAMEWORKS: tuple[Framework, ...] = ("llama-cpp", "vllm", "sglang", "splash")
+
+
+def service_accepts(framework: DeploymentFramework) -> bool:
+    """Return whether the submission service accepts runs served by this framework."""
+    return framework in SUBMISSION_FRAMEWORKS
+
+
+def _submission_framework(framework: DeploymentFramework) -> Framework:
+    """Return the framework as the submission service names it, or refuse one it does not accept yet."""
+    if not service_accepts(framework):
+        raise ValueError(f"the submission service does not accept {framework_display_name(framework)} runs yet")
+    return one_of(framework, SUBMISSION_FRAMEWORKS, "framework")
+
+
 def _managed_deployment(results_dir: Path, binding: MeasurementBinding) -> ManagedDeployment:
     source = DEPLOYMENT_RECORD_FILENAME
     record = read_deployment_record(
@@ -351,14 +371,15 @@ def _managed_deployment(results_dir: Path, binding: MeasurementBinding) -> Manag
     )
     record.require_benchmark(binding.benchmark)
     plan = record.deployment
+    framework = _submission_framework(plan.framework)
     return ManagedDeployment(
         deployment_mode="managed",
         model_release_slug=plan.model_release_slug,
         hf_repository=plan.hf_repository,
         hf_revision=plan.hf_revision,
-        framework=plan.framework,
+        framework=framework,
         framework_version=plan.runtime.version,
-        framework_commit=resolve_framework_commit(framework_ref(plan.framework, plan.runtime.version)),
+        framework_commit=resolve_framework_commit(framework_ref(framework, plan.runtime.version)),
         server_launch_command=plan.server_launch_command,
         accelerator_backend=plan.accelerator_backend,
         profile_id=plan.profile_id,

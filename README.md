@@ -38,7 +38,7 @@ You also need either a model server that you already run with an
 OpenAI-compatible API, such as llama.cpp, LM Studio, vLLM, SGLang, or Ollama,
 or a serving framework that the tool can start. The bundled recipes use
 llama.cpp (`llama-server` on your `PATH`), vLLM or SGLang on NVIDIA GPUs, or
-Splash on Apple Silicon, at the exact version each recipe pins. The tool does
+Splash or oMLX on Apple Silicon, at the exact version each recipe pins. The tool does
 not install frameworks.
 `agentperf-local deployment-options --profile-id <id>` shows which frameworks
 can serve a recipe on this machine.
@@ -132,7 +132,7 @@ choose a smaller context on the Setup screen. A run below 65,536 tokens is
 marked `reduced: true` and is not comparable with full-context results.
 
 For an attached server, the tool reads the context at the start of the run:
-`meta.n_ctx` from llama.cpp, `max_model_len` from vLLM and SGLang, or
+`meta.n_ctx` from llama.cpp, `max_model_len` from vLLM, SGLang and oMLX, or
 `maximum_context_tokens` from the Splash status endpoint. A server that
 reports none of them is recorded as not comparable.
 

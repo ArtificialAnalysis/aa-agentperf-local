@@ -120,7 +120,7 @@ def first_chunk_carries_first_token(framework: DeploymentFramework | None) -> bo
 def framework_supported(framework: DeploymentFramework, platform: AcceleratorPlatform) -> bool:
     if framework == "llama-cpp":
         return True
-    if framework == "splash":
+    if framework in ("splash", "omlx"):
         return platform == "apple-metal"
     return platform == "nvidia-cuda"
 
@@ -141,6 +141,8 @@ def framework_display_name(framework: DeploymentFramework) -> str:
         return "vLLM"
     if framework == "splash":
         return "Splash"
+    if framework == "omlx":
+        return "oMLX"
     return "SGLang"
 
 
@@ -151,6 +153,8 @@ def installation_hint(framework: DeploymentFramework) -> str:
         return "Install vLLM in the selected CUDA environment."
     if framework == "splash":
         return "Install Splash with `brew install incoai/tap/splash`."
+    if framework == "omlx":
+        return "Install oMLX with `brew install jundot/omlx/omlx`."
     return "Install SGLang in the selected CUDA environment."
 
 
@@ -159,6 +163,8 @@ def _support_note(framework: DeploymentFramework, platform: AcceleratorPlatform)
         return "Native GGUF path using the framework's CUDA, HIP, or Metal backend."
     if framework == "splash":
         return "Packed four-bit path with DFlash 2 speculation on Splash's Metal engine; Apple Silicon only."
+    if framework == "omlx":
+        return "MLX weights path on oMLX's Metal engine; Apple Silicon only."
     if platform == "nvidia-cuda":
         return "Native weights path using the framework's CUDA backend; this path is not offered on ROCm."
     raise ValueError(f"{framework_display_name(framework)} is not supported on this platform")
@@ -264,6 +270,17 @@ def resolve_framework_executable(
         )
     if framework == "splash":
         return _resolve_splash_executable(command_finder)
+    if framework == "omlx":
+        # `omlx serve` runs the server in the foreground; `omlx start` would hand it to a background service.
+        omlx = command_finder("omlx")
+        if omlx is None:
+            return None
+        return FrameworkExecutable(
+            framework=framework,
+            command_prefix=(omlx, "serve"),
+            version_command=(omlx, "--version"),
+            executable_path=Path(omlx),
+        )
     executable = command_finder("sglang")
     if executable is not None:
         return FrameworkExecutable(

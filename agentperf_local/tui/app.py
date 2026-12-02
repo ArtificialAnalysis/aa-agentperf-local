@@ -78,6 +78,7 @@ from agentperf_local.reports.progress import (
 from agentperf_local.submission.builder import (
     build_submission_request,
     encode_submission,
+    service_accepts,
     write_prepared_submission,
 )
 from agentperf_local.submission.client import (
@@ -2071,17 +2072,26 @@ class AgentPerfLocalApp(App[TuiOutcome]):
         """Offer the submit checkbox for a managed setup that is ready to run.
 
         An attached run can be submitted only with a description of the server, which the
-        command line collects, so the panel says how instead of offering the checkbox.
+        command line collects, so the panel says how instead of offering the checkbox. A
+        framework the service does not accept yet gets the reason instead.
         """
         panel = self.query_one("#submit-panel", Vertical)
         checkbox = self.query_one("#submit-checkbox", Checkbox)
         notice = self.query_one("#submit-notice", Static)
-        managed = self.request is not None and self.request.managed_deployment is not None
+        deployment = None if self.request is None else self.request.managed_deployment
+        managed = deployment is not None and service_accepts(deployment.framework)
         checkbox.value = False
         self.submit_requested = False
         checkbox.disabled = not (enabled and managed)
         panel.display = enabled
-        notice.update(SUBMIT_NOTICE if managed else SUBMIT_ATTACHED_NOTE)
+        if managed:
+            notice.update(SUBMIT_NOTICE)
+        else:
+            notice.update(
+                SUBMIT_ATTACHED_NOTE
+                if deployment is None
+                else f"The submission service does not accept {framework_display_name(deployment.framework)} runs yet."
+            )
         self.workers.cancel_group(self, "revision")
         if enabled and managed and self.request is not None and self._submit_key() is not None:
             self.check_revision_allowlist(self.request)

@@ -31,6 +31,7 @@ from agentperf_local.common.identity import mint_run_id, sha256_bytes, validate_
 from agentperf_local.common.json_types import JsonObject, JsonValue, normalize_json_object
 from agentperf_local.common.models import read_record
 from agentperf_local.deployment.catalog import (
+    SPECULATION_METHODS,
     DeploymentFramework,
     LlamaCppLaunch,
     ModelCandidate,
@@ -41,7 +42,7 @@ from agentperf_local.deployment.context_policy import (
     memory_fits,
     resolve_context_tokens,
 )
-from agentperf_local.deployment.endpoint_probes import model_entry, reported_context_tokens
+from agentperf_local.deployment.endpoint_probes import model_entry, reported_context_tokens, server_root
 from agentperf_local.deployment.frameworks import (
     CommandFinder,
     FrameworkExecutable,
@@ -54,6 +55,7 @@ from agentperf_local.deployment.frameworks import (
 )
 from agentperf_local.deployment.launch_command import LocalPath, render_launch_command
 from agentperf_local.deployment.model_cache import VerifiedArtifact, VerifiedDeployment
+from agentperf_local.deployment.omlx_home import OmlxHome, create_omlx_home, omlx_home_for, remove_omlx_home
 from agentperf_local.provenance.benchmark import SubmissionContext
 from agentperf_local.provenance.context import below_benchmark_context
 from agentperf_local.provenance.hardware import (
@@ -101,6 +103,18 @@ VLLM_KV_CACHE_PATTERN = re.compile(r"kv cache size[:\s]+([0-9,]+)\s*tokens")
 # Splash's engine runs only on Metal and names the Apple GPU family it chose kernels
 # for, e.g. "Kernel policy for GPU family 10 with 20 cores".
 SPLASH_METAL_MARKER = "kernel policy for gpu family"
+OMLX_HEALTH_PATH = "/health"
+# oMLX logs no backend line of its own. MLX computes on the Metal GPU on Apple Silicon
+# unless a caller picks the CPU, which oMLX never does, so the logged model load is the
+# evidence, e.g. "Loaded model: <alias> (actual: 16.76GB, ...)".
+OMLX_LOADED_MARKER = "loaded model: "
+# A pinned model that fails to load is logged, and /health still turns ready.
+OMLX_PRELOAD_FAILURE_MARKER = "failed to preload pinned model"
+# With Lightning MTP the engine logs the drafter it attached, by the model's folder,
+# e.g. "DFlash drafter attached to engine: .../models/<alias> (kind=...)"; a drafter
+# that fails to load is logged and leaves the model running without it.
+OMLX_DRAFTER_MARKER = "dflash drafter attached to engine: "
+OMLX_DRAFTER_FAILURE_MARKER = "lightning mtp stays off"
 
 # What most often ends a managed server before it ever answers, named per runtime so a
 # failure points at the right thing to check.
@@ -115,6 +129,7 @@ _EARLY_EXIT_HINTS: dict[DeploymentFramework, str] = {
         "Splash exits when its engine cannot hold the requested context in memory; "
         "close other applications that hold unified memory"
     ),
+    "omlx": "oMLX exits before it serves when a flag or its settings are invalid; a failed model load is logged",
 }
 
 
@@ -156,6 +171,8 @@ class DeploymentPlan(BaseModel, frozen=True):
     server_launch_command: str
     runtime: FrameworkIdentity
     device_environment: tuple[tuple[str, str], ...] = ()
+    # The private folder an oMLX server reads its model link and settings from.
+    omlx_home: OmlxHome | None = None
 
     @property
     def base_url(self) -> str:
@@ -219,11 +236,13 @@ class ManagedDeployment:
     log_path: Path
 
     def close(self) -> None:
-        """Stop the complete process group created for this deployment."""
+        """Stop the complete process group created for this deployment, then remove its private home."""
         try:
             _stop_process_group(self.process, self.process_group_id)
         finally:
             self.log_stream.close()
+            if self.plan.omlx_home is not None:
+                remove_omlx_home(self.plan.omlx_home)
 
     def __enter__(self) -> ManagedDeployment:
         """Return the running deployment."""
@@ -613,6 +632,26 @@ def _splash_argv(
     )
 
 
+def _omlx_argv(home: OmlxHome, endpoint: tuple[str, ...]) -> tuple[str, ...]:
+    """Return the oMLX server flags for one recipe, after the executable prefix.
+
+    The home holds the model under its alias and the context limit, so no flag names
+    either. The replay is sequential, so one request runs at a time. Hugging Face cache
+    discovery is off so the server lists the verified snapshot alone.
+    """
+    return (
+        "--model-dir",
+        str(home.models_directory),
+        "--base-path",
+        str(home.base_directory),
+        *endpoint,
+        "--max-concurrent-requests",
+        "1",
+        "--no-hf-cache",
+        "--headless",
+    )
+
+
 def _launch_command(
     executable: FrameworkExecutable,
     candidate: ModelCandidate,
@@ -623,6 +662,7 @@ def _launch_command(
     model_alias: str,
     host: str,
     port: int,
+    omlx_home: OmlxHome | None,
 ) -> tuple[str, ...]:
     """Return the full argv for one framework: its executable prefix, then its server flags."""
     endpoint = ("--host", host, "--port", str(port))
@@ -634,14 +674,19 @@ def _launch_command(
         arguments = _sglang_argv(candidate, deployment, context_tokens, model_path, model_alias, endpoint)
     elif executable.framework == "vllm":
         arguments = _vllm_argv(candidate, deployment, context_tokens, model_path, model_alias, endpoint)
-    else:
+    elif executable.framework == "splash":
         arguments = _splash_argv(candidate, context_tokens, model_path, model_alias, endpoint)
+    else:
+        if omlx_home is None:
+            raise ValueError("an oMLX launch needs its private home")
+        arguments = _omlx_argv(omlx_home, endpoint)
     return (*executable.command_prefix, *arguments)
 
 
 # The launch command names the recipe's files under this placeholder, by their repository paths.
 MODEL_DIRECTORY_PLACEHOLDER = "$MODEL_DIR"
 PYTHON_PLACEHOLDER = "$PYTHON"
+OMLX_HOME_PLACEHOLDER = "$OMLX_HOME"
 
 
 def _accelerator_backend(platform: AcceleratorPlatform, launch: LlamaCppLaunch | None) -> AcceleratorBackend:
@@ -654,7 +699,10 @@ def _accelerator_backend(platform: AcceleratorPlatform, launch: LlamaCppLaunch |
 
 
 def _known_launch_paths(
-    executable: FrameworkExecutable, deployment: ModelDeployment, artifacts: VerifiedDeployment
+    executable: FrameworkExecutable,
+    deployment: ModelDeployment,
+    artifacts: VerifiedDeployment,
+    omlx_home: OmlxHome | None,
 ) -> tuple[LocalPath, ...]:
     """Name each local path a managed launch command holds, with the placeholder that replaces it."""
     target = deployment.target_model_filename
@@ -672,6 +720,8 @@ def _known_launch_paths(
     if executable.install_root is not None:
         home = executable.framework.upper().replace("-", "_")
         paths.append(LocalPath(path=str(executable.install_root), placeholder=f"${home}_HOME"))
+    if omlx_home is not None:
+        paths.append(LocalPath(path=str(omlx_home.root), placeholder=OMLX_HOME_PLACEHOLDER))
     return tuple(paths)
 
 
@@ -762,6 +812,11 @@ def create_deployment_plan(
     environment_names = tuple(name for name, _ in combined_environment)
     if len(set(environment_names)) != len(environment_names):
         raise ValueError("managed deployment environment names must be unique")
+    omlx_home = (
+        omlx_home_for(model_alias, lightning_mtp=SPECULATION_METHODS[candidate.speculation_policy] is not None)
+        if framework == "omlx"
+        else None
+    )
     command = _launch_command(
         executable,
         candidate,
@@ -772,6 +827,7 @@ def create_deployment_plan(
         model_alias,
         LOOPBACK_HOST,
         port,
+        omlx_home,
     )
     return DeploymentPlan(
         profile_id=candidate.profile_id,
@@ -792,17 +848,21 @@ def create_deployment_plan(
         port=port,
         command=command,
         server_launch_command=render_launch_command(
-            command, combined_environment, _known_launch_paths(executable, deployment, artifacts)
+            command, combined_environment, _known_launch_paths(executable, deployment, artifacts, omlx_home)
         ),
         runtime=runtime,
         device_environment=combined_environment,
+        omlx_home=omlx_home,
     )
 
 
-def _discard_unwritten_log(log_stream: IO[bytes], log_path: Path) -> None:
-    """Remove a log file the child never reached, so the output directory stays fresh."""
-    log_stream.close()
-    log_path.unlink(missing_ok=True)
+def _discard_failed_start(plan: DeploymentPlan, log_stream: IO[bytes] | None, log_path: Path) -> None:
+    """Remove the log file this start created, if any, and any oMLX home, so nothing stale stays behind."""
+    if log_stream is not None:
+        log_stream.close()
+        log_path.unlink(missing_ok=True)
+    if plan.omlx_home is not None:
+        remove_omlx_home(plan.omlx_home)
 
 
 def start_managed_deployment(plan: DeploymentPlan, log_path: Path) -> ManagedDeployment:
@@ -819,10 +879,13 @@ def start_managed_deployment(plan: DeploymentPlan, log_path: Path) -> ManagedDep
     validate_new_file_paths((log_path,))
     log_path.parent.mkdir(parents=True, exist_ok=True)
     validate_new_file_paths((log_path,))
-    descriptor = os.open(log_path, NEW_FILE_OPEN_FLAGS, PRIVATE_FILE_PERMISSIONS)
-    log_stream = os.fdopen(descriptor, "wb")
+    # Created before the log, so a home that cannot be created leaves nothing behind.
+    if plan.omlx_home is not None:
+        create_omlx_home(plan.omlx_home, plan.model_path, plan.model_alias, context_tokens=plan.context_tokens)
     environment = {**os.environ, **dict(plan.device_environment)}
+    log_stream: IO[bytes] | None = None
     try:
+        log_stream = os.fdopen(os.open(log_path, NEW_FILE_OPEN_FLAGS, PRIVATE_FILE_PERMISSIONS), "wb")
         process = subprocess.Popen(
             plan.command,
             stdin=subprocess.DEVNULL,
@@ -832,8 +895,8 @@ def start_managed_deployment(plan: DeploymentPlan, log_path: Path) -> ManagedDep
             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0,
             env=environment,
         )
-    except OSError:
-        _discard_unwritten_log(log_stream, log_path)
+    except BaseException:
+        _discard_failed_start(plan, log_stream, log_path)
         raise
     if sys.platform == "win32":
         # CREATE_NEW_PROCESS_GROUP makes the child the leader of a group named by its pid.
@@ -848,12 +911,12 @@ def start_managed_deployment(plan: DeploymentPlan, log_path: Path) -> ManagedDep
         process_group_id = os.getpgid(process.pid)
     except ProcessLookupError as exception:
         process.wait(timeout=PROCESS_STOP_TIMEOUT_SECONDS)
-        _discard_unwritten_log(log_stream, log_path)
+        _discard_failed_start(plan, log_stream, log_path)
         raise RuntimeError("managed deployment exited before process-group ownership was established") from exception
     if process_group_id != process.pid:
         process.terminate()
         process.wait(timeout=PROCESS_STOP_TIMEOUT_SECONDS)
-        _discard_unwritten_log(log_stream, log_path)
+        _discard_failed_start(plan, log_stream, log_path)
         raise RuntimeError("managed deployment did not start in an isolated process group")
     return ManagedDeployment(
         plan=plan,
@@ -862,6 +925,15 @@ def start_managed_deployment(plan: DeploymentPlan, log_path: Path) -> ManagedDep
         log_stream=log_stream,
         log_path=log_path,
     )
+
+
+def _omlx_model_loaded(client: httpx.Client, deployment: ManagedDeployment) -> bool:
+    """Return whether oMLX has loaded its pinned model: /health answers 503 until then."""
+    health_url = server_root(deployment.plan.base_url) + OMLX_HEALTH_PATH
+    try:
+        return client.get(health_url).status_code == httpx.codes.OK
+    except httpx.HTTPError:
+        return False
 
 
 def wait_for_deployment(deployment: ManagedDeployment, *, timeout_seconds: float) -> int:
@@ -887,6 +959,10 @@ def wait_for_deployment(deployment: ManagedDeployment, *, timeout_seconds: float
                     )
                     + f" ({_EARLY_EXIT_HINTS[deployment.plan.framework]})"
                 )
+            if deployment.plan.framework == "omlx" and not _omlx_model_loaded(client, deployment):
+                # oMLX lists a pinned model before it has loaded it.
+                time.sleep(READINESS_POLL_SECONDS)
+                continue
             try:
                 response = client.get(models_url)
                 response.raise_for_status()
@@ -920,6 +996,18 @@ def wait_for_deployment(deployment: ManagedDeployment, *, timeout_seconds: float
                 return served_tokens
             time.sleep(READINESS_POLL_SECONDS)
     raise TimeoutError(_log_hint(f"managed {deployment.plan.framework} server did not become ready", log_path))
+
+
+def _require_omlx_drafter(home: OmlxHome, model_alias: str, log: str, log_path: Path) -> None:
+    """Refuse an oMLX server whose Lightning MTP drafting does not match the recipe's choice.
+
+    The drafter line names the model folder, whose path may hold spaces, then "(kind=".
+    """
+    attached = re.search(rf"{re.escape(OMLX_DRAFTER_MARKER)}[^\n]*/{re.escape(model_alias.lower())} \(kind=", log)
+    if home.lightning_mtp and (attached is None or OMLX_DRAFTER_FAILURE_MARKER in log):
+        raise RuntimeError(_log_hint("managed oMLX did not attach the recipe's Lightning MTP drafter", log_path))
+    if not home.lightning_mtp and attached is not None:
+        raise RuntimeError(_log_hint("managed oMLX attached a drafter the recipe does not use", log_path))
 
 
 def verify_gpu_startup(deployment: ManagedDeployment) -> None:
@@ -967,9 +1055,14 @@ def verify_gpu_startup(deployment: ManagedDeployment) -> None:
             platform_markers = ("rocm", "hipblas", "rocblas", "hip platform", "rocmplatform")
     else:
         failure_markers = ("metal unavailable", "metal is not available", "failed to initialize metal")
-        platform_markers = (
-            (SPLASH_METAL_MARKER,) if deployment.plan.framework == "splash" else ("ggml_metal_init", "metal backend")
-        )
+        if deployment.plan.framework == "omlx" and OMLX_PRELOAD_FAILURE_MARKER in log:
+            raise RuntimeError(_log_hint("managed oMLX failed to load the model", log_path))
+        if deployment.plan.framework == "splash":
+            platform_markers = (SPLASH_METAL_MARKER,)
+        elif deployment.plan.framework == "omlx":
+            platform_markers = (f"{OMLX_LOADED_MARKER}{deployment.plan.model_alias.lower()}",)
+        else:
+            platform_markers = ("ggml_metal_init", "metal backend")
     if any(marker in log for marker in failure_markers):
         raise RuntimeError(
             _log_hint(
@@ -1017,6 +1110,12 @@ def verify_gpu_startup(deployment: ManagedDeployment) -> None:
     if deployment.plan.framework == "splash":
         # Splash exits before readiness unless its engine grants the exact requested
         # context, and readiness has already read that context back from /status.
+        return
+    if deployment.plan.omlx_home is not None:
+        # oMLX reports the context limit it enforces as max_model_len, which readiness
+        # has read; it grows the KV cache on demand rather than sizing a pool up front.
+        # A recipe that drafts must prove the drafter attached, or it measures the target alone.
+        _require_omlx_drafter(deployment.plan.omlx_home, deployment.plan.model_alias, log, log_path)
         return
     # vLLM likewise sizes its KV cache from free device memory and reports the token capacity
     # it settled on. That capacity must cover one full-context sequence, or long turns fail
@@ -1102,6 +1201,9 @@ def launch_configuration_digest(plan: DeploymentPlan) -> str:
         "device_environment": {name: value for name, value in plan.device_environment},
         "runtime_fingerprint": plan.runtime.fingerprint,
     }
+    if plan.omlx_home is not None:
+        # The settings file, not the command, carries oMLX's drafting choice.
+        configuration["omlx_lightning_mtp"] = plan.omlx_home.lightning_mtp
     return sha256_bytes(orjson.dumps(configuration, option=orjson.OPT_SORT_KEYS))
 
 

@@ -376,7 +376,8 @@
               "llama-cpp",
               "sglang",
               "vllm",
-              "splash"
+              "splash",
+              "omlx"
             ]
           },
           "uniqueItems": true,
@@ -423,7 +424,8 @@
             "enum": [
               "sglang",
               "vllm",
-              "splash"
+              "splash",
+              "omlx"
             ]
           },
           "additionalProperties": {
