@@ -51,7 +51,7 @@ class ShortOutputWarning(BaseModel, frozen=True):
     def message(self) -> str:
         """Return why this turn is unfit for normalized reporting."""
         if self.code == "decode_window_unmeasurable":
-            return "the turn has no measurable first-to-last output token window"
+            return "the turn has no measurable first-to-last token window"
         return f"observed output is less than {self.threshold:.0%} of the normalization target"
 
     def to_json(self) -> JsonObject:
@@ -390,9 +390,9 @@ def normalize_output_length(
             _warning(observed_output_tokens, target_output_tokens),
         )
     if generation_ms is None or generation_ms <= 0.0 or observed_output_tokens < MIN_MEASURABLE_OUTPUT_TOKENS:
-        # A turn read in one network read, or one that emitted no visible output at
-        # all, has no decode window. Normalizing it would divide a real end-to-end
-        # latency by a zero-length window, so the turn carries a warning instead.
+        # A turn read in one network read, or one that sent a single chunk, has no
+        # decode window. Normalizing it would divide a real end-to-end latency by a
+        # zero-length window, so the turn carries a warning instead.
         return _unnormalized(
             observed_output_tokens,
             target_output_tokens,
@@ -655,12 +655,11 @@ def pooled_decode_tokens_per_second(windows: Iterable[tuple[int, float]]) -> flo
 
 
 def run_output_tokens_per_second(result: RunResult) -> float | None:
-    """Return decode throughput across directly streamed text turns.
+    """Return decode throughput across turns that streamed no tool calls.
 
-    Servers may buffer generated tool calls while parsing them. Their full completion
-    token count then covers work performed before the first visible tool-call chunk,
-    so the client decode window cannot measure that turn. Exact-output requests disable
-    tool calls and remain measurable.
+    Servers may hold tool-call output while their parser runs. Where the window starts
+    at the first visible output (Splash), that hold could start it late. Exact-output
+    requests disable tool calls, so they stay measurable.
     """
     windows: list[tuple[int, float]] = []
     for turn in result.turns:

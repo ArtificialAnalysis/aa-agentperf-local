@@ -10,10 +10,17 @@ from agentperf_local.metrics.decode import StreamChunk, decode_sse_reads
 from agentperf_local.metrics.response import (
     ResponseChannels,
     flatten_output_text,
-    output_timestamp_range,
     parse_response_channels,
+    token_timestamp_range,
 )
 from agentperf_local.metrics.tokenization import TokenCounter
+from agentperf_local.submission.contract import Framework
+
+# Splash 1.2.1 sends its role chunk when it admits a request, before prefill
+# (server/backend.py:705-713, server/server.py:1389-1395), and empty keepalive
+# chunks while prefill runs. vLLM, SGLang, and llama.cpp send their first chunk
+# with the first token.
+FRAMEWORKS_WITH_CHUNKS_BEFORE_FIRST_TOKEN: frozenset[Framework] = frozenset({"splash"})
 
 
 class RequestMetrics(BaseModel, frozen=True):
@@ -23,6 +30,8 @@ class RequestMetrics(BaseModel, frozen=True):
     ended_at: float
     time_to_first_byte: float | None
     time_to_first_token: float | None
+    # From the first token to the last. Both ends come from the chunks the server sent,
+    # not from visible text, so hidden tokens fall inside the window that counts them.
     generation_time: float | None
     prompt_tokens: int | None
     output_tokens: int
@@ -112,20 +121,28 @@ def measure_request(
     started_at: float,
     ended_at: float,
     token_counter: TokenCounter,
+    framework: Framework | None,
 ) -> RequestMetrics:
-    """Decode one response and calculate its request metrics."""
+    """Decode one response and calculate its request metrics.
+
+    The framework decides which chunk marks the first token. An unknown server is
+    treated like vLLM, SGLang, and llama.cpp.
+    """
     _validate_timestamps(result, started_at, ended_at)
     chunks = decode_sse_reads(result.reads)
     channels = parse_response_channels(chunks)
     prompt_tokens, server_output_tokens, cached_prompt_tokens = _usage(chunks)
     first_read = result.reads[0].timestamp if result.reads else None
-    first_output, last_output = output_timestamp_range(chunks)
+    first_token, last_token = token_timestamp_range(
+        chunks,
+        first_chunk_is_first_token=framework not in FRAMEWORKS_WITH_CHUNKS_BEFORE_FIRST_TOKEN,
+    )
     return RequestMetrics(
         started_at=started_at,
         ended_at=ended_at,
         time_to_first_byte=first_read - started_at if first_read is not None else None,
-        time_to_first_token=first_output - started_at if first_output is not None else None,
-        generation_time=last_output - first_output if first_output is not None and last_output is not None else None,
+        time_to_first_token=first_token - started_at if first_token is not None else None,
+        generation_time=last_token - first_token if first_token is not None and last_token is not None else None,
         prompt_tokens=prompt_tokens,
         output_tokens=token_counter.count(flatten_output_text(chunks)),
         server_output_tokens=server_output_tokens,

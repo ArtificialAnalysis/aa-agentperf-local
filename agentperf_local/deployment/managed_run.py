@@ -196,6 +196,7 @@ def _managed_run_config(
         # vLLM otherwise defaults exact requests to automatic tool selection and
         # stops at a parsed call. Some llama.cpp grammars reject this option.
         tool_choice="none" if plan.framework == "vllm" else None,
+        framework=plan.framework,
     )
 
 

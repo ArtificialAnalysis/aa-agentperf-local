@@ -188,15 +188,27 @@ def _has_visible_output(chunk: StreamChunk) -> bool:
     return False
 
 
-def output_timestamp_range(chunks: tuple[StreamChunk, ...]) -> tuple[float | None, float | None]:
-    """Return the first output timestamp and the last when another event follows."""
-    first: float | None = None
+def _has_choice(chunk: StreamChunk) -> bool:
+    return _first_choice(chunk.data) is not None
+
+
+def token_timestamp_range(
+    chunks: tuple[StreamChunk, ...], *, first_chunk_is_first_token: bool
+) -> tuple[float | None, float | None]:
+    """Return when the first token arrived, and when the last token arrived if a later chunk carried it.
+
+    The first token arrives with the first chunk that carries a choice, or with the
+    first visible output when the server sends chunks before its first token. The
+    last token arrives with the last chunk that carries a choice. The usage-only chunk
+    does not count. Visible output cannot mark the last token: special tokens and parsed
+    markup reach the client as no text, but the server still counts them.
+    """
+    is_first_token = _has_choice if first_chunk_is_first_token else _has_visible_output
+    first_index = next((index for index, chunk in enumerate(chunks) if is_first_token(chunk)), None)
+    if first_index is None:
+        return None, None
     last: float | None = None
-    for chunk in chunks:
-        if not _has_visible_output(chunk):
-            continue
-        if first is None:
-            first = chunk.timestamp
-        else:
+    for chunk in chunks[first_index + 1 :]:
+        if _has_choice(chunk):
             last = chunk.timestamp
-    return first, last
+    return chunks[first_index].timestamp, last

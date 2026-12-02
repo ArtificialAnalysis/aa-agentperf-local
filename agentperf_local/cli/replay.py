@@ -461,6 +461,8 @@ def run_command(namespace: argparse.Namespace) -> int:
     snapshot = read_selected_hardware(namespace)
     # Checked before any endpoint contact, so a wrong description costs no run.
     attached_server = _attached_server(namespace, snapshot, config.base_url)
+    if attached_server is not None:
+        config = replace_fields(config, framework=attached_server.framework)
     context = create_attached_submission_context(manifest_path, config.model)
     binding = create_measurement_binding(
         context,
