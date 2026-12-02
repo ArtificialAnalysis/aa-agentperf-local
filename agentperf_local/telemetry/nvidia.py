@@ -42,6 +42,8 @@ COLLECTOR_ID = "aa-nvidia-smi-v1"
 TELEMETRY_BOUNDARY = "nvidia-device"
 DEFAULT_INTERVAL_MS = 200
 PROCESS_SHUTDOWN_TIMEOUT_SECONDS = 5.0
+# A legacy-power probe must not stall collection if the driver never emits a row.
+LEGACY_POWER_PROBE_TIMEOUT_SECONDS = 2.0
 TELEMETRY_FILE_PERMISSIONS = 0o600
 # A quiet collector must still let the loop notice a stop request this often.
 STOP_CHECK_SECONDS = 0.25
@@ -380,14 +382,25 @@ def _start_pipe_readers(
     return readers
 
 
-def _stream_lines(stdout_chunks: queue.Queue[bytes], stop_event: threading.Event | None) -> Iterator[str]:
-    """Yield collector output lines, waking often enough to honor a stop request."""
+def _stream_lines(
+    stdout_chunks: queue.Queue[bytes],
+    stop_event: threading.Event | None,
+    *,
+    deadline: float | None = None,
+) -> Iterator[str]:
+    """Yield collector output lines, waking often enough to honor a stop request or deadline."""
     pending = bytearray()
     while True:
         if _stopped(stop_event):
             return
+        timeout = STOP_CHECK_SECONDS
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            timeout = min(timeout, remaining)
         try:
-            chunk = stdout_chunks.get(timeout=STOP_CHECK_SECONDS)
+            chunk = stdout_chunks.get(timeout=timeout)
         except queue.Empty:
             continue
         if not chunk:
@@ -397,6 +410,8 @@ def _stream_lines(stdout_chunks: queue.Queue[bytes], stop_event: threading.Event
             line = bytes(pending[:break_index])
             del pending[: break_index + 1]
             yield line.decode("utf-8", errors="replace")
+            if _stopped(stop_event) or (deadline is not None and time.monotonic() >= deadline):
+                return
     if pending:
         yield bytes(pending).decode("utf-8", errors="replace")
 
@@ -447,9 +462,10 @@ def _probe_legacy_power(
         stdout_chunks=stdout_chunks,
         stderr_buffer=stderr_buffer,
     )
+    deadline = time.monotonic() + LEGACY_POWER_PROBE_TIMEOUT_SECONDS
     has_power = False
     try:
-        for line in _stream_lines(stdout_chunks, stop_event):
+        for line in _stream_lines(stdout_chunks, stop_event, deadline=deadline):
             if not line or line.isspace():
                 continue
             try:
