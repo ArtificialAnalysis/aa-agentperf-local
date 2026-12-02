@@ -748,8 +748,8 @@ def create_deployment_plan(
     if not memory_fits(available_memory_bytes, minimum_memory_bytes):
         raise ValueError(f"managed deployment requires at least {minimum_memory_bytes} bytes of accelerator memory")
     _require_unchanged_artifacts(artifacts, deployment)
-    # managed-run checks the runtime before its download too. Check again here: the
-    # runtime can change during a long download, and the plan records this one.
+    # Checked again after managed-run's early check: the runtime can change during the
+    # download, and the plan records this one.
     installed = require_installed_runtime(deployment, framework, command_finder=command_finder)
     executable = installed.executable
     runtime = installed.identity

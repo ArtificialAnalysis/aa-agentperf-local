@@ -26,9 +26,8 @@ deployment:
   frameworks:
   - llama-cpp
   memory:
-    # Inkling 2 Mini has 24 layers; layers 6-17 run three passes, each with its own
-    # cache, so these count 48 layer passes. 8 are full attention, and 40 keep a
-    # 1024-token window plus one 512-token ubatch (1536 tokens).
+    # 48 layer passes: 24 layers, and layers 6-17 run three times, each pass with its own
+    # cache. 8 are full attention; 40 hold a 1024-token window plus a 512-token ubatch.
     full_attention_layers: 8
     full_kv_heads: 8
     full_kv_head_dimension: 128
@@ -38,13 +37,11 @@ deployment:
     sliding_cached_tokens: 1536
     kv_bytes_per_scalar: 2
     recurrent_state_slots: 1
-    # Short-convolution state of 48 layer passes, held for 6 sequence positions (one per
-    # draft position plus one): 21.94 MiB in the log, counted here as one constant.
+    # Short-convolution state of 48 layer passes for 6 positions (5 draft + 1): 21.94 MiB in the log.
     constant_state_bytes: 23068672
-    # Peak GPU use over the full replay (21,456 MiB) less the files, KV cache and
-    # state. It holds the compute buffers (1,137 MiB), the draft's KV cache (270 MiB),
-    # layer inputs (72 MiB) and the CUDA context. Context checkpoints (llama.cpp's
-    # default 32, up to 276 MiB each) and the prompt cache stay in host memory, not on the GPU.
+    # Peak GPU use over the full replay (21,456 MiB) minus files, KV cache and state:
+    # compute buffers (1,137 MiB), draft KV cache (270 MiB), layer inputs (72 MiB) and the
+    # CUDA context. Context checkpoints and the prompt cache stay in host memory.
     runtime_overhead_bytes: 1944182656
   model_filename: Inkling-2-Mini-NVFP4.gguf
   llama_cpp:

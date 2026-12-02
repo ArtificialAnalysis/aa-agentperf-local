@@ -31,9 +31,8 @@ REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 MODEL_RELEASE_SLUG = re.compile(MODEL_RELEASE_SLUG_PATTERN)
 RELEASE_VERSION_PARTS = 3
 # A development build is pinned by its exact version string, such as 0.1.dev20073+g8e685d198:
-# a base version, a commit count, and the abbreviated commit it was built from. A build for
-# one CUDA toolkit adds it as a local-version suffix, such as .cu130. Other suffixes are
-# refused until a recipe needs one.
+# a base version, a commit count, and the abbreviated commit it was built from. A CUDA
+# build may end in its toolkit, such as .cu130; no other suffix is accepted yet.
 DEVELOPMENT_BUILD_PATTERN = re.compile(r"^\d+\.\d+\.dev\d+\+g[0-9a-f]{7,40}(?:\.cu\d+)?$")
 ARTIFACT_PATH_SEGMENT_PATTERN = re.compile(r"^[A-Za-z0-9_](?:[A-Za-z0-9._+-]*[A-Za-z0-9_])?$")
 # Recipes live at recipes/<model_release_slug>/<hardware>/<profile_id>.yaml.
@@ -45,7 +44,7 @@ RECIPES_README = "README.md"
 # source checkout has no copy, so it reads the folder at the repository root.
 _PACKAGED_RECIPES_ROOT = PACKAGE_DATA_ROOT / "recipes"
 BUNDLED_RECIPES_ROOT = _PACKAGED_RECIPES_ROOT if _PACKAGED_RECIPES_ROOT.is_dir() else PACKAGE_ROOT.parent / "recipes"
-BUNDLED_RECIPES_DIGEST = "sha256:c7941291f50909f2eb9359855c3fa59eba94f1451a0d33b4af59d9ac8621883d"
+BUNDLED_RECIPES_DIGEST = "sha256:b164df232f6784e5d2c62939b7d20fb19391296a94119906ffd18a87a520f257"
 
 type ToolCallParser = Literal["gemma4", "glm45", "gpt-oss", "inkling", "lfm2", "qwen3_coder", "qwen3_xml"]
 type ReasoningParser = Literal["gemma4", "gpt-oss", "inkling", "nemotron_v3", "qwen3"]

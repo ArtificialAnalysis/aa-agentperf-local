@@ -26,9 +26,8 @@ deployment:
   frameworks:
   - llama-cpp
   memory:
-    # Inkling 2 Mini has 24 layers; layers 6-17 run three passes, each with its own
-    # cache, so these count 48 layer passes. 8 are full attention, and 40 keep a
-    # 1024-token window plus one 512-token ubatch (1536 tokens).
+    # 48 layer passes: 24 layers, and layers 6-17 run three times, each pass with its own
+    # cache. 8 are full attention; 40 hold a 1024-token window plus a 512-token ubatch.
     full_attention_layers: 8
     full_kv_heads: 8
     full_kv_head_dimension: 128
@@ -38,14 +37,12 @@ deployment:
     sliding_cached_tokens: 1536
     kv_bytes_per_scalar: 2
     recurrent_state_slots: 1
-    # Short-convolution state of 48 layer passes, held for 6 sequence positions (one per
-    # draft position plus one): 21.94 MiB in the log, counted here as one constant.
+    # Short-convolution state of 48 layer passes for 6 positions (5 draft + 1): 21.94 MiB in the log.
     constant_state_bytes: 23068672
-    # Without flash attention the Metal compute buffer holds the attention scores
-    # (9.6 GiB). Add the CPU compute buffer (265 MiB), the draft's KV cache (270 MiB)
-    # and compute buffer (863 MiB), layer inputs (72 MiB), and 4 context checkpoints of
-    # up to 276 MiB. The score buffer and the draft's KV cache grow with context, so at a
-    # reduced context this floor is too high.
+    # Without flash attention, Metal holds the attention scores (9.6 GiB). Add CPU compute
+    # (265 MiB), draft KV cache (270 MiB) and compute (863 MiB), layer inputs (72 MiB) and
+    # 4 context checkpoints (up to 276 MiB each). The scores and the draft KV cache grow
+    # with context, so this floor is too high at a reduced context.
     runtime_overhead_bytes: 13006673019
   model_filename: Inkling-2-Mini-NVFP4.gguf
   llama_cpp:
@@ -57,9 +54,8 @@ deployment:
     draft_backend_sampling: false
     backend: metal
     load_mode: mmap
-    # Metal has no flash-attention kernel for Inkling 2's relative-position bias, so
-    # with it on, every attention pass runs on the CPU (98 graph splits). aa-mini
-    # end-to-end: 30 tokens/s with it off, 11.5 with it on.
+    # Metal has no flash-attention kernel for Inkling 2's relative-position bias, so with
+    # it on, attention runs on the CPU: aa-mini e2e 30 tok/s off, 11.5 on.
     flash_attention: false
     disable_fit: true
     # The host prompt cache and each context checkpoint take unified memory.

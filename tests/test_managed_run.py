@@ -548,7 +548,7 @@ def test_a_runtime_that_drops_ignore_eos_runs_only_under_the_recorded_policy(
 def test_a_refused_runtime_stops_the_run_before_the_model_download(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A llama.cpp older than the recipe's floor is refused before the long model download, not after."""
+    """A llama.cpp below the recipe's floor is refused before the model download."""
     runtime = _install_fake_runtime(tmp_path, monkeypatch, "llama-cpp")
     downloads: list[str] = []
 
