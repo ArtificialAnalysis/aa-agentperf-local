@@ -644,12 +644,15 @@ def test_screened_recipes_keep_their_measured_launch_settings(
 ) -> None:
     catalog = load_model_catalog(BUNDLED_RECIPES_ROOT)
     recipe = next(model for model in catalog.models if model.profile_id == profile_id)
+    assert recipe.deployment.llama_cpp is not None
     base = _candidate()
+    # The fake llama-server reports no build; the build floor has its own test.
+    launch = replace_fields(recipe.deployment.llama_cpp, minimum_build=None)
     candidate = replace_fields(
         base,
         speculation_policy=recipe.speculation_policy,
         devices=recipe.devices,
-        deployment=replace_fields(base.deployment, llama_cpp=recipe.deployment.llama_cpp),
+        deployment=replace_fields(base.deployment, llama_cpp=launch),
     )
     _cached_artifact(tmp_path, candidate)
     verified = ensure_model_artifacts(tmp_path, candidate)

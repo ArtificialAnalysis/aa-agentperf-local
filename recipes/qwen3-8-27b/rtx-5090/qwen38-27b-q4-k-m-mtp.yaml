@@ -40,3 +40,5 @@ deployment:
     draft_backend_sampling: true
     flash_attention: false
     disable_fit: false
+    # The build this recipe was last measured on.
+    minimum_build: 12887
