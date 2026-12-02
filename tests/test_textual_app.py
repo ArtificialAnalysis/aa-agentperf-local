@@ -1238,7 +1238,7 @@ async def test_preflight_blocks_when_controller_scope_disagrees_with_request(tmp
         await pilot.click("#model-continue")
         await pilot.pause()
         await pilot.press("enter")
-        await pilot.pause()
+        await _settle_setup(app, pilot)
 
         assert app.request is None
         assert app.query_one("#run-start", Button).disabled
@@ -1356,6 +1356,7 @@ async def test_remote_custom_run_is_service_latency_only_and_hides_private_run_f
         planted_private_values = ("secret-endpoint", "private-model-alias", "VERY_PRIVATE_TOKEN")
         await pilot.pause()
         await pilot.press("enter")
+        await _settle_setup(app, pilot)
 
         assert app.selection.kind is SelectionKind.CUSTOM_ENDPOINT
         preflight_text = str(app.query_one("#preflight-status", Static).content)
