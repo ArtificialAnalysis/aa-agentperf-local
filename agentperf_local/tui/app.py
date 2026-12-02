@@ -1407,7 +1407,12 @@ class AgentPerfLocalApp(App[TuiOutcome]):
                 self.query_one("#config-continue", Button).focus()
         elif self.step is TuiStep.PREFLIGHT:
             consent = self.query_one("#endpoint-consent-checkbox", Checkbox)
-            if self.request is not None and not consent.disabled:
+            run = self.query_one("#run-start", Button)
+            if self.request is not None and consent.value and not run.disabled:
+                # A page change refocuses after the next refresh, which can land after the
+                # server check already offered Run; Run stays the next step.
+                run.focus()
+            elif self.request is not None and not consent.disabled:
                 consent.focus()
             else:
                 self.query_one("#preflight-back", Button).focus()

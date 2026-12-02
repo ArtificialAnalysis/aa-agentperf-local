@@ -43,6 +43,8 @@ from agentperf_local.tui.app import (
     CANCEL_CONFIRM_MESSAGE,
     CONSENT_ATTACHED_LABEL,
     MANAGED_RUN_STOPPED_MESSAGE,
+    MINIMUM_SUPPORTED_HEIGHT,
+    MINIMUM_SUPPORTED_WIDTH,
     PREFLIGHT_BLOCKED_HERO,
     PREFLIGHT_READY_HERO,
     RESULT_REDUCED_MESSAGE,
@@ -2387,6 +2389,12 @@ async def test_consent_checks_the_server_before_run_is_offered(
         reduced_recorded = EligibilityReason.REDUCED_CONTEXT in app.evidence.ineligibility_reasons
         assert reduced_recorded is (probe.observed_tokens is None or probe.observed_tokens < 65_536)
         expected_focus = "#run-start" if run_offered else "#endpoint-consent-checkbox"
+        await _settle_until(pilot, lambda: app.focused is app.query_one(expected_focus))
+        # A page refocus that lands after the answer, as the deferred one from a page change
+        # can on a slow machine, keeps the answer's focus.
+        await pilot.resize_terminal(MINIMUM_SUPPORTED_WIDTH - 1, MINIMUM_SUPPORTED_HEIGHT)
+        await pilot.resize_terminal(96, 30)
+        await _settle_until(pilot, lambda: not app.terminal_too_small)
         await _settle_until(pilot, lambda: app.focused is app.query_one(expected_focus))
 
         app.query_one("#endpoint-consent-checkbox", Checkbox).value = False
