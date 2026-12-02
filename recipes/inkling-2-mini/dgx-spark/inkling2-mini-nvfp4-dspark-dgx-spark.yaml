@@ -1,0 +1,90 @@
+profile_id: inkling2-mini-nvfp4-dspark-dgx-spark
+as_of: '2026-12-01'
+model_name: Inkling 2 Mini
+quantization: NVFP4
+model_release_slug: inkling-2-mini
+hf_repository: thinkingmachines/Inkling-2-Mini
+hf_revision: fcd43a4241eb71e9f56f5f4d4bb125438cc613d9
+devices:
+- nvidia-cuda
+tool_call_parser: inkling
+reasoning_parser: inkling
+thinking_policy: enabled
+speculation_policy: enabled-dspark-draft
+deployment:
+  artifact_kind: safetensors-repository
+  artifacts:
+  - filename: chat_template.jinja
+    sha256: 53a9035f3255945704b5857657cfb00c1165090c0641c4f782a0cbf268cc16dc
+    size_bytes: 6868
+  - filename: config.json
+    sha256: a7a349601f0984c4abf999c480ef775d8567d21f5f84b4e8a3e035b44f288dc2
+    size_bytes: 2722
+  - filename: generation_config.json
+    sha256: a08737c07a65a8fdf69f7cf086576210e5aad4b241437090b26d7b0c4f7905f7
+    size_bytes: 98
+  - filename: hf_quant_config.json
+    sha256: 7c656207d3ce37879c7be209a036b0dde43bf01f78159bff06880b868ed57143
+    size_bytes: 67924
+  - filename: model-00001-of-00001.safetensors
+    sha256: 65e60f51aa1284d4fb022584908c315270334d991828bb774af60584523539d1
+    size_bytes: 19526019168
+  - filename: model.safetensors.index.json
+    sha256: c1631065b7b00787993522dddc66a68b3abee869192977fb3dcb796e63bc5838
+    size_bytes: 109300
+  - filename: mtp.safetensors
+    sha256: 7c3b651317f01f73bcf4e1dceba66ef8b7e1a1eac6bc171e882e690a4b10a1d2
+    size_bytes: 635801416
+  - filename: processor_config.json
+    sha256: d7350adce18c8be4b607f261c8f0f7eabbf720bb7aaf648a43d4f8372bbacc2d
+    size_bytes: 461
+  - filename: special_tokens_map.json
+    sha256: c16f44b3594563d82743ddb0417a2be1bfe3e2000dfad2da4b8f32554593e1a0
+    size_bytes: 529
+  - filename: tiktoken/tokenizer.model
+    sha256: f170372dd655728909228220d77cf6b8104a59f38a91262a7d2c4027906ec0d8
+    size_bytes: 3386494
+  - filename: tokenizer.json
+    sha256: 7f332727f9a3f093dd452a39cc978e6757627e5dad1b0673aa4e75174f236dd6
+    size_bytes: 26178678
+  - filename: tokenizer_config.json
+    sha256: bf09342d285139fd37ce10c70878af1d52cb390e9901e10248654293a80ee636
+    size_bytes: 13235
+  context_tokens: 65536
+  frameworks:
+  - vllm
+  memory:
+    # 48 layer passes: 24 layers, and layers 6-17 run three times, each pass with its own
+    # cache. 8 are full attention; 40 hold a 1024-token window plus a 128-token block. The
+    # DSpark draft adds 1 full and 2 windowed BF16 layers, which count twice at FP8.
+    full_attention_layers: 10
+    full_kv_heads: 8
+    full_kv_head_dimension: 128
+    sliding_attention_layers: 44
+    sliding_kv_heads: 8
+    sliding_kv_head_dimension: 128
+    sliding_cached_tokens: 1152
+    kv_bytes_per_scalar: 1
+    # Each of the 48 layer passes keeps its short-convolution state in two 256 KiB BF16 pages.
+    recurrent_state_slots: 1
+    constant_state_bytes: 25165824
+    # vLLM reserves its --gpu-memory-utilization share whatever the model needs, so the floor
+    # is that share (100 GiB), as in most DGX Spark vLLM recipes. Measured need is 4.17 GiB:
+    # 0.20 weights over the files, 3.21 non-torch, 0.57 peak activations, 0.19 CUDA graphs.
+    runtime_overhead_bytes: 85711443379
+  # No vLLM release serves Inkling 2 yet (support landed in vllm-project/vllm#69028). This is
+  # the nightly image vllm/vllm-openai:nightly-94e09ea83c2bc6fcdf169fe80694dfb9b97f14c1,
+  # index digest sha256:3f80650e404965216b36042caca709598d4163342366d86c4247a06541eca81d.
+  runtime_versions:
+    vllm: 0.34.1rc1.dev353+g94e09ea83
+  vllm:
+    arguments:
+    - --kv-cache-dtype
+    - fp8
+    - --gpu-memory-utilization
+    - '0.8'
+    - --enable-prefix-caching
+    - --speculative-config
+    - '{"method":"dspark","num_speculative_tokens":7,"draft_sample_method":"probabilistic"}'
+    - --load-format
+    - safetensors

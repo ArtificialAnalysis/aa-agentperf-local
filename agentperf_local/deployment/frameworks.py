@@ -406,8 +406,30 @@ def _require_llama_cpp_build(minimum_build: int, version: str) -> None:
         # A source build cloned without its history counts its commits from the clone, so it reports build 1.
         raise ValueError(
             f"this recipe needs llama.cpp build {minimum_build} or newer, but build {build} is installed; "
-            "a build from source needs its full git history to report its build number"
+            "install a newer release (a build from source needs its full git history to report its build number)"
         )
+
+
+class InstalledRuntime(BaseModel, frozen=True):
+    """Pair the installed framework command with the identity it reported."""
+
+    executable: FrameworkExecutable
+    identity: FrameworkIdentity
+
+
+def require_installed_runtime(
+    deployment: ModelDeployment,
+    framework: DeploymentFramework,
+    *,
+    command_finder: CommandFinder = find_executable,
+) -> InstalledRuntime:
+    """Return the installed runtime. Raise when it is missing or the recipe does not support it."""
+    executable = resolve_framework_executable(framework, command_finder=command_finder)
+    if executable is None:
+        raise ValueError(installation_hint(framework))
+    identity = framework_identity(executable)
+    require_supported_runtime(deployment, identity, framework)
+    return InstalledRuntime(executable=executable, identity=identity)
 
 
 def require_supported_runtime(
