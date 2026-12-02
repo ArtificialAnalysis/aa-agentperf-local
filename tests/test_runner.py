@@ -440,7 +440,6 @@ async def test_length_capped_turns_succeed_with_padded_done_sentinel(tmp_path: P
 # A Splash-shaped stream: a role chunk at admission, then output, then the finish.
 SPLASH_SHAPED_READS = (
     b'data: {"choices":[{"delta":{"role":"assistant","content":""}}]}\n\n',
-    b'data: {"choices":[{"delta":{"content":"ok"}}]}\n\n',
     SSE_RESPONSE,
 )
 # Keeps consecutive reads at distinct arrival times.

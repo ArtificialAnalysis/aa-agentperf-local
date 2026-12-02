@@ -95,9 +95,9 @@ arrives with the first visible output. The last token arrives with the last chun
 that carries a choice, not the last visible text, because special tokens and
 parsed markup reach the client as no text. Time to first token uses the same
 first token. The framework comes from the managed recipe, the attached-server
-description, or a Splash model listing; any other server is treated like vLLM. Raw values are always retained.
-A short-output warning is recorded when observed output is less than half of a
-positive target.
+description, or a Splash model listing; any other server is treated like vLLM.
+Raw values are always retained. A short-output warning is recorded when observed
+output is less than half of a positive target.
 
 The API key and its environment-variable name are never serialized. Results can
 still reveal endpoint and model labels, paths, cache namespaces, tool names,

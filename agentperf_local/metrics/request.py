@@ -116,8 +116,7 @@ def measure_request(
 ) -> RequestMetrics:
     """Decode one response and calculate its request metrics.
 
-    Pass first_chunk_is_first_token=False for a server that sends chunks before its
-    first token. Its first token then arrives with its first visible output.
+    Pass first_chunk_is_first_token=False for a server that sends chunks before its first token.
     """
     _validate_timestamps(result, started_at, ended_at)
     chunks = decode_sse_reads(result.reads)

@@ -476,7 +476,7 @@ def run_command(namespace: argparse.Namespace) -> int:
         config.model,
         api_key=config.api_key,
     )
-    # A description names the framework. Without one, Splash still names itself in its model listing.
+    # A description names the framework; otherwise use the model listing.
     framework = attached_server.framework if attached_server is not None else probe.listed_framework
     config = replace_fields(config, first_chunk_is_first_token=first_chunk_carries_first_token(framework))
     run_context = RunContextFacts(

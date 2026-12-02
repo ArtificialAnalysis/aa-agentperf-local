@@ -138,10 +138,15 @@ def _splash_status_context_tokens(client: httpx.Client, base_url: str) -> int | 
     return lenient_integer(payload, "maximum_context_tokens")
 
 
+def listed_framework(raw_model: JsonObject) -> DeploymentFramework | None:
+    """Return the framework one model entry names. Only Splash names itself, through owned_by."""
+    return "splash" if raw_model.get("owned_by") == SPLASH_MODEL_OWNER else None
+
+
 def reported_context_tokens(client: httpx.Client, base_url: str, raw_model: JsonObject) -> int | None:
     """Return the context length a server reports for one listed model, wherever it reports it."""
     served = served_context_tokens(raw_model)
-    if served is None and raw_model.get("owned_by") == SPLASH_MODEL_OWNER:
+    if served is None and listed_framework(raw_model) == "splash":
         return _splash_status_context_tokens(client, base_url)
     return served
 
@@ -151,7 +156,6 @@ class ContextProbeResult(BaseModel, frozen=True):
 
     observed_tokens: int | None
     reason: ContextObservationReason
-    # The framework the model listing names. Only Splash names itself, through owned_by.
     listed_framework: DeploymentFramework | None = None
 
     @property
@@ -163,10 +167,8 @@ class ContextProbeResult(BaseModel, frozen=True):
         )
 
 
-def _unobserved(
-    reason: ContextObservationReason, listed_framework: DeploymentFramework | None = None
-) -> ContextProbeResult:
-    return ContextProbeResult(observed_tokens=None, reason=reason, listed_framework=listed_framework)
+def _unobserved(reason: ContextObservationReason) -> ContextProbeResult:
+    return ContextProbeResult(observed_tokens=None, reason=reason)
 
 
 def probe_served_context_tokens(base_url: str, model: str, api_key: SecretStr | None = None) -> ContextProbeResult:
@@ -194,15 +196,15 @@ def probe_served_context_tokens(base_url: str, model: str, api_key: SecretStr | 
         if entry is None:
             return _unobserved(ContextObservationReason.MODEL_NOT_LISTED)
         served = reported_context_tokens(client, base_url, entry)
-    listed_framework: DeploymentFramework | None = "splash" if entry.get("owned_by") == SPLASH_MODEL_OWNER else None
     if served is None:
-        return _unobserved(ContextObservationReason.CONTEXT_NOT_REPORTED, listed_framework)
-    if served <= 0:
+        reason = ContextObservationReason.CONTEXT_NOT_REPORTED
+    elif served <= 0:
         # A nonsense report is recorded as unobserved so it cannot crash the run.
-        return _unobserved(ContextObservationReason.NON_POSITIVE_CONTEXT, listed_framework)
-    return ContextProbeResult(
-        observed_tokens=served, reason=ContextObservationReason.REPORTED, listed_framework=listed_framework
-    )
+        reason = ContextObservationReason.NON_POSITIVE_CONTEXT
+        served = None
+    else:
+        reason = ContextObservationReason.REPORTED
+    return ContextProbeResult(observed_tokens=served, reason=reason, listed_framework=listed_framework(entry))
 
 
 class IgnoreEosSupport(StrEnum):
