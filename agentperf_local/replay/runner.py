@@ -685,6 +685,7 @@ async def _run_turn(
                 started_at=started_at,
                 ended_at=ended_at,
                 token_counter=token_counter,
+                first_chunk_is_first_token=config.first_chunk_is_first_token,
             )
         except Exception as measurement_error:
             error = f"{type(measurement_error).__name__}: {measurement_error}"

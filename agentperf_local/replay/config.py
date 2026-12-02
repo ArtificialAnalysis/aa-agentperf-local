@@ -112,6 +112,8 @@ class RunConfig(BaseModel, frozen=True):
     live_network: str | None = None
     live_timeout_seconds: float = DEFAULT_LIVE_TOOL_TIMEOUT_SECONDS
     live_docker_executable: str | None = None
+    # False for a server that sends chunks before its first token.
+    first_chunk_is_first_token: bool = True
 
     @model_validator(mode="after")
     def check_invariants(self) -> Self:

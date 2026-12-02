@@ -29,6 +29,7 @@ from agentperf_local.deployment.endpoint_probes import (
     probe_ignore_eos,
     require_measurable_exact_policy,
 )
+from agentperf_local.deployment.frameworks import first_chunk_carries_first_token
 from agentperf_local.deployment.managed import (
     DEPLOYMENT_LOG_FILENAME,
     DEPLOYMENT_RECORD_FILENAME,
@@ -196,6 +197,7 @@ def _managed_run_config(
         # vLLM otherwise defaults exact requests to automatic tool selection and
         # stops at a parsed call. Some llama.cpp grammars reject this option.
         tool_choice="none" if plan.framework == "vllm" else None,
+        first_chunk_is_first_token=first_chunk_carries_first_token(plan.framework),
     )
 
 

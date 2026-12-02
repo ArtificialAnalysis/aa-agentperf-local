@@ -10,8 +10,8 @@ from agentperf_local.metrics.decode import StreamChunk, decode_sse_reads
 from agentperf_local.metrics.response import (
     ResponseChannels,
     flatten_output_text,
-    output_timestamp_range,
     parse_response_channels,
+    token_timestamp_range,
 )
 from agentperf_local.metrics.tokenization import TokenCounter
 
@@ -112,20 +112,24 @@ def measure_request(
     started_at: float,
     ended_at: float,
     token_counter: TokenCounter,
+    first_chunk_is_first_token: bool = True,
 ) -> RequestMetrics:
-    """Decode one response and calculate its request metrics."""
+    """Decode one response and calculate its request metrics.
+
+    Pass first_chunk_is_first_token=False for a server that sends chunks before its first token.
+    """
     _validate_timestamps(result, started_at, ended_at)
     chunks = decode_sse_reads(result.reads)
     channels = parse_response_channels(chunks)
     prompt_tokens, server_output_tokens, cached_prompt_tokens = _usage(chunks)
     first_read = result.reads[0].timestamp if result.reads else None
-    first_output, last_output = output_timestamp_range(chunks)
+    first_token, last_token = token_timestamp_range(chunks, first_chunk_is_first_token=first_chunk_is_first_token)
     return RequestMetrics(
         started_at=started_at,
         ended_at=ended_at,
         time_to_first_byte=first_read - started_at if first_read is not None else None,
-        time_to_first_token=first_output - started_at if first_output is not None else None,
-        generation_time=last_output - first_output if first_output is not None and last_output is not None else None,
+        time_to_first_token=first_token - started_at if first_token is not None else None,
+        generation_time=last_token - first_token if first_token is not None and last_token is not None else None,
         prompt_tokens=prompt_tokens,
         output_tokens=token_counter.count(flatten_output_text(chunks)),
         server_output_tokens=server_output_tokens,

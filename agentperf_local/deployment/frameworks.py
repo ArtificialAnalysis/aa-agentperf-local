@@ -106,6 +106,17 @@ class FrameworkIdentity(BaseModel, frozen=True):
     fingerprint: str
 
 
+def first_chunk_carries_first_token(framework: DeploymentFramework | None) -> bool:
+    """Return whether the server sends its first stream chunk with the first token.
+
+    vLLM, SGLang, and llama.cpp do, and an unknown server is treated like them.
+    Splash 1.2.1 does not. It sends its role chunk when it admits a request, before
+    prefill (server/backend.py:705-713, server/server.py:1389-1404), and empty
+    keepalive chunks while prefill runs.
+    """
+    return framework != "splash"
+
+
 def framework_supported(framework: DeploymentFramework, platform: AcceleratorPlatform) -> bool:
     if framework == "llama-cpp":
         return True

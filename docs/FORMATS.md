@@ -88,10 +88,16 @@ request, passed the post-close F0 transport check, and had no configured tool-re
 error. This does not mean that the model solved the source task.
 
 Observed output length prefers server usage and falls back to local tokenization.
-Normalization scales the first-to-last visible-token interval to the recorded
-target while preserving non-generation latency. Raw values are always retained.
-A short-output warning is recorded when observed output is less than half of a
-positive target.
+Normalization scales the first-to-last token interval to the recorded target
+while preserving non-generation latency. The first token arrives with the first
+chunk that carries a choice; for Splash, which sends chunks during prefill, it
+arrives with the first visible output. The last token arrives with the last chunk
+that carries a choice, not the last visible text, because special tokens and
+parsed markup reach the client as no text. Time to first token uses the same
+first token. The framework comes from the managed recipe, the attached-server
+description, or a Splash model listing; any other server is treated like vLLM.
+Raw values are always retained. A short-output warning is recorded when observed
+output is less than half of a positive target.
 
 The API key and its environment-variable name are never serialized. Results can
 still reveal endpoint and model labels, paths, cache namespaces, tool names,

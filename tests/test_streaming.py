@@ -205,7 +205,8 @@ def test_fragmented_multi_event_sse_reconstructs_channels_usage_and_metrics() ->
     assert channels.tool_calls[0].name == "lookup"
     assert channels.tool_calls[0].arguments == '{"q":"x"}'
     assert metrics.time_to_first_byte == pytest.approx(0.1)
-    assert metrics.time_to_first_token == pytest.approx(0.2)
+    assert metrics.time_to_first_token == pytest.approx(0.1)
+    assert metrics.generation_time == pytest.approx(0.3)
     assert metrics.prompt_tokens == 11
     assert metrics.cached_prompt_tokens == 5
     assert metrics.uncached_prompt_tokens == 6
@@ -285,27 +286,6 @@ def test_midstream_server_error_fails_the_turn(error: JsonObject, expected_detai
         )
 
     assert str(failure.value) == f"server stream reported an error: {expected_detail}"
-
-
-def test_tool_registration_metadata_does_not_start_token_timing() -> None:
-    registration = _sse(_chunk({"tool_calls": [{"index": 0, "id": "call-1"}]}))
-    arguments = _sse(_chunk({"tool_calls": [{"index": 0, "function": {"arguments": "{}"}}]}))
-    result = CompletionResult(
-        reads=(
-            RawRead(timestamp=20.1, data=registration),
-            RawRead(timestamp=20.3, data=arguments),
-        ),
-        aborted=False,
-    )
-
-    metrics = measure_request(
-        result,
-        started_at=20.0,
-        ended_at=20.5,
-        token_counter=CharacterCounter(),
-    )
-
-    assert metrics.time_to_first_token == pytest.approx(0.3)
 
 
 @pytest.mark.parametrize("index", [None, True, "0", -1], ids=("missing", "boolean", "text", "negative"))

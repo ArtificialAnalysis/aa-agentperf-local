@@ -24,6 +24,7 @@ from agentperf_local.client.protocol import CompletionClient, CompletionError
 from agentperf_local.client.request import CompletionRequest
 from agentperf_local.common.json_fields import lenient_integer
 from agentperf_local.common.json_types import JsonObject, JsonValue, normalize_json_object
+from agentperf_local.deployment.catalog import DeploymentFramework
 from agentperf_local.metrics.decode import StreamChunk, decode_sse_reads
 from agentperf_local.metrics.response import parse_response_channels
 from agentperf_local.provenance.context import ContextObservationReason
@@ -137,10 +138,15 @@ def _splash_status_context_tokens(client: httpx.Client, base_url: str) -> int | 
     return lenient_integer(payload, "maximum_context_tokens")
 
 
+def listed_framework(raw_model: JsonObject) -> DeploymentFramework | None:
+    """Return the framework one model entry names. Only Splash names itself, through owned_by."""
+    return "splash" if raw_model.get("owned_by") == SPLASH_MODEL_OWNER else None
+
+
 def reported_context_tokens(client: httpx.Client, base_url: str, raw_model: JsonObject) -> int | None:
     """Return the context length a server reports for one listed model, wherever it reports it."""
     served = served_context_tokens(raw_model)
-    if served is None and raw_model.get("owned_by") == SPLASH_MODEL_OWNER:
+    if served is None and listed_framework(raw_model) == "splash":
         return _splash_status_context_tokens(client, base_url)
     return served
 
@@ -150,6 +156,7 @@ class ContextProbeResult(BaseModel, frozen=True):
 
     observed_tokens: int | None
     reason: ContextObservationReason
+    listed_framework: DeploymentFramework | None = None
 
     @property
     def endpoint_answered(self) -> bool:
@@ -190,11 +197,14 @@ def probe_served_context_tokens(base_url: str, model: str, api_key: SecretStr | 
             return _unobserved(ContextObservationReason.MODEL_NOT_LISTED)
         served = reported_context_tokens(client, base_url, entry)
     if served is None:
-        return _unobserved(ContextObservationReason.CONTEXT_NOT_REPORTED)
-    if served <= 0:
+        reason = ContextObservationReason.CONTEXT_NOT_REPORTED
+    elif served <= 0:
         # A nonsense report is recorded as unobserved so it cannot crash the run.
-        return _unobserved(ContextObservationReason.NON_POSITIVE_CONTEXT)
-    return ContextProbeResult(observed_tokens=served, reason=ContextObservationReason.REPORTED)
+        reason = ContextObservationReason.NON_POSITIVE_CONTEXT
+        served = None
+    else:
+        reason = ContextObservationReason.REPORTED
+    return ContextProbeResult(observed_tokens=served, reason=reason, listed_framework=listed_framework(entry))
 
 
 class IgnoreEosSupport(StrEnum):

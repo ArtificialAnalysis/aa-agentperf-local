@@ -28,6 +28,7 @@ from agentperf_local.deployment.endpoint_probes import (
 )
 from agentperf_local.deployment.frameworks import (
     FrameworkOffer,
+    first_chunk_carries_first_token,
     framework_offers,
 )
 from agentperf_local.deployment.managed import (
@@ -105,6 +106,7 @@ async def _execute_validated_replay(
         client_backend=request.client_backend,
         output_token_policy=output_token_policy,
         tool_choice=request.tool_choice,
+        first_chunk_is_first_token=first_chunk_carries_first_token(context_probe.listed_framework),
     )
     # Preflight stays offline; the only pre-replay contact is the /models probe whose
     # outcome arrives here, so the observation is bound before the run.

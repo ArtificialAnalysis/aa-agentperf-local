@@ -1,4 +1,4 @@
-"""Pin post-close generation timing semantics."""
+"""Pin post-close token timing semantics."""
 
 from __future__ import annotations
 
@@ -11,13 +11,13 @@ from agentperf_local.metrics.request import measure_request
 from tests.token_counter import CharacterCounter
 
 
-def _event(delta: JsonObject) -> bytes:
+def _event(delta: JsonObject, *, finish_reason: str | None = None) -> bytes:
     payload: JsonObject = {
         "choices": [
             {
                 "index": 0,
                 "delta": delta,
-                "finish_reason": None,
+                "finish_reason": finish_reason,
             }
         ]
     }
@@ -40,36 +40,80 @@ def _usage_event(
     return b"data: " + orjson.dumps(payload) + b"\n\n"
 
 
+ROLE = _event({"role": "assistant", "content": ""})
+FINISH = _event({}, finish_reason="length")
+
+
 @pytest.mark.parametrize(
-    ("reads", "expected_generation_time"),
+    ("first_chunk_is_first_token", "reads", "expected_first_token", "expected_generation_time"),
     [
         (
-            (RawRead(timestamp=10.2, data=_event({"content": "one"})),),
+            True,
+            (
+                RawRead(timestamp=10.1, data=ROLE),
+                RawRead(timestamp=10.5, data=_event({"content": "drift"})),
+                RawRead(timestamp=10.8, data=FINISH),
+                RawRead(timestamp=10.9, data=_usage_event(10, 40)),
+            ),
+            0.1,
+            0.7,
+        ),
+        (
+            True,
+            (
+                RawRead(timestamp=10.1, data=ROLE),
+                RawRead(timestamp=10.6, data=FINISH + _usage_event(10, 40)),
+            ),
+            0.1,
+            0.5,
+        ),
+        (
+            False,
+            (
+                RawRead(timestamp=10.01, data=ROLE),
+                RawRead(timestamp=10.2, data=_event({})),
+                RawRead(timestamp=10.5, data=_event({"content": "one"})),
+                RawRead(timestamp=10.6, data=_event({"content": "two"})),
+                RawRead(timestamp=10.8, data=FINISH + _usage_event(10, 4)),
+            ),
+            0.5,
+            0.3,
+        ),
+        (
+            False,
+            (
+                RawRead(timestamp=10.1, data=_event({"tool_calls": [{"index": 0, "id": "call-1"}]})),
+                RawRead(timestamp=10.3, data=_event({"tool_calls": [{"index": 0, "function": {"arguments": "{}"}}]})),
+            ),
+            0.3,
             None,
         ),
         (
-            (
-                RawRead(timestamp=10.1, data=_event({"role": "assistant", "content": ""})),
-                RawRead(timestamp=10.2, data=_event({"content": "one"})),
-                RawRead(timestamp=10.4, data=_event({"tool_calls": [{"index": 0, "id": "call-1"}]})),
-                RawRead(timestamp=10.6, data=_event({"reasoning": "two"})),
-            ),
-            0.4,
+            True,
+            (RawRead(timestamp=10.2, data=_event({"content": "one"})),),
+            0.2,
+            None,
         ),
         (
-            (
-                RawRead(
-                    timestamp=10.2,
-                    data=_event({"content": "one"}) + _event({"content": "two"}),
-                ),
-            ),
+            True,
+            (RawRead(timestamp=10.2, data=_event({"content": "one"}) + _event({"content": "two"})),),
+            0.2,
             0.0,
         ),
     ],
-    ids=("one-output-event", "first-to-last-output", "two-events-in-one-read"),
+    ids=(
+        "hidden-tokens-stay-in-window",
+        "no-visible-output",
+        "splash-chunks-during-prefill",
+        "splash-tool-registration-is-not-output",
+        "one-chunk",
+        "two-events-in-one-read",
+    ),
 )
-def test_generation_time_uses_first_to_last_visible_output(
+def test_token_window_runs_from_first_token_chunk_to_last_choice_chunk(
+    first_chunk_is_first_token: bool,
     reads: tuple[RawRead, ...],
+    expected_first_token: float,
     expected_generation_time: float | None,
 ) -> None:
     metrics = measure_request(
@@ -77,8 +121,10 @@ def test_generation_time_uses_first_to_last_visible_output(
         started_at=10.0,
         ended_at=11.0,
         token_counter=CharacterCounter(),
+        first_chunk_is_first_token=first_chunk_is_first_token,
     )
 
+    assert metrics.time_to_first_token == pytest.approx(expected_first_token)
     if expected_generation_time is None:
         assert metrics.generation_time is None
     else:

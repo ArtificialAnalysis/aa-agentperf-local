@@ -73,7 +73,7 @@ from agentperf_local.deployment.endpoint_probes import (
     probe_served_context_tokens,
     require_measurable_exact_policy,
 )
-from agentperf_local.deployment.frameworks import framework_offers
+from agentperf_local.deployment.frameworks import first_chunk_carries_first_token, framework_offers
 from agentperf_local.deployment.managed import (
     DEPLOYMENT_LOG_FILENAME,
     DEPLOYMENT_RECORD_FILENAME,
@@ -476,6 +476,9 @@ def run_command(namespace: argparse.Namespace) -> int:
         config.model,
         api_key=config.api_key,
     )
+    # A description names the framework; otherwise use the model listing.
+    framework = attached_server.framework if attached_server is not None else probe.listed_framework
+    config = replace_fields(config, first_chunk_is_first_token=first_chunk_carries_first_token(framework))
     run_context = RunContextFacts(
         requested_tokens=BENCHMARK_CONTEXT_TOKENS,
         observed_tokens=probe.observed_tokens,
