@@ -26,6 +26,7 @@ from agentperf_local.deployment.catalog import DeploymentFramework, ModelCandida
 from agentperf_local.deployment.endpoint_probes import (
     ContextProbeResult,
     IgnoreEosProbeResult,
+    exact_run_tool_choice,
     probe_ignore_eos,
     require_measurable_exact_policy,
 )
@@ -62,7 +63,7 @@ from agentperf_local.provenance.benchmark import (
 )
 from agentperf_local.provenance.context import ContextObservationReason, RunContextFacts
 from agentperf_local.provenance.hardware import AcceleratorPlatform
-from agentperf_local.replay.config import DEFAULT_REQUEST_TIMEOUT_SECONDS, OutputTokenPolicy, RunConfig
+from agentperf_local.replay.config import DEFAULT_REQUEST_TIMEOUT_SECONDS, OutputTokenPolicy, RunConfig, ToolChoice
 from agentperf_local.replay.runner import CompositeRunObserver, RunObserver, RunResult, run_manifest
 from agentperf_local.reports.reporting import ArtifactPaths, write_run_artifacts
 from agentperf_local.telemetry.power import (
@@ -185,6 +186,7 @@ def _managed_run_config(
     client_backend: ClientBackend,
     request_timeout_seconds: float,
     output_token_policy: OutputTokenPolicy,
+    tool_choice: ToolChoice | None,
 ) -> RunConfig:
     """Return the replay settings for one owned server."""
     return RunConfig(
@@ -194,10 +196,26 @@ def _managed_run_config(
         client_backend=client_backend,
         request_timeout_seconds=request_timeout_seconds,
         output_token_policy=output_token_policy,
-        # vLLM otherwise defaults exact requests to automatic tool selection and
-        # stops at a parsed call. Some llama.cpp grammars reject this option.
-        tool_choice="none" if plan.framework == "vllm" else None,
+        tool_choice=tool_choice,
         first_chunk_is_first_token=first_chunk_carries_first_token(plan.framework),
+    )
+
+
+async def _managed_tool_choice(
+    plan: DeploymentPlan, client_backend: ClientBackend, output_token_policy: OutputTokenPolicy
+) -> ToolChoice | None:
+    """Return the tool_choice every replay turn sends to this owned server.
+
+    tool_choice none changes nothing the replay measures, but some servers refuse it
+    (older llama.cpp chat templates did). So a run sends it only where the server's
+    default tool handling is known or shown to break an exact turn. vLLM is known: by
+    default it stops at a parsed call, which the probe cannot see. Every other server is
+    probed.
+    """
+    if plan.framework == "vllm":
+        return "none"
+    return await exact_run_tool_choice(
+        plan.base_url, plan.model_alias, client_backend, None, output_token_policy=output_token_policy, chosen=None
     )
 
 
@@ -523,7 +541,10 @@ async def run_managed_replay(inputs: ManagedRunInputs, observer: ManagedRunObser
         )
         # Settled before the records land, so a refused policy leaves no deployment record behind.
         output_token_policy = await _measurable_output_token_policy(plan, inputs, observer)
-        config = _managed_run_config(plan, inputs.client_backend, inputs.request_timeout_seconds, output_token_policy)
+        tool_choice = await _managed_tool_choice(plan, inputs.client_backend, output_token_policy)
+        config = _managed_run_config(
+            plan, inputs.client_backend, inputs.request_timeout_seconds, output_token_policy, tool_choice
+        )
         written_deployment = await asyncio.to_thread(
             write_deployment_record,
             deployment_path,

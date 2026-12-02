@@ -1446,9 +1446,10 @@ async def test_unsuccessful_report_set_uses_failure_outcome_and_style(tmp_path: 
 @pytest.mark.parametrize(
     ("honours_ignore_eos", "answers_as_ollama", "expected_policy", "expected_posts", "tool_choice"),
     [
-        # The ignore_eos probe posts once and its control once; the replay's one turn posts last.
-        (True, False, "exact", 3, None),
-        # A vLLM user picks tool_choice none, and the replay request carries it.
+        # The ignore_eos probe posts once and its control once, the tools probe once,
+        # and the replay's one turn posts last.
+        (True, False, "exact", 4, None),
+        # A vLLM user picks tool_choice none, so no tools probe is sent.
         (True, False, "exact", 3, "none"),
         # A server that drops ignore_eos still runs, under the recorded policy, and the
         # result page says so. The short probe answer settles it without a control.

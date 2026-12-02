@@ -50,16 +50,26 @@ class RequestMetrics(BaseModel, frozen=True):
         return self.prompt_tokens - self.cached_prompt_tokens
 
 
-def _optional_token_count(value: JsonValue | None, field: str) -> int | None:
-    if value is None:
-        return None
-    # Some servers serialize whole token counts as JSON floats, so 7.0 means 7.
-    # Fractional and negative counts stay errors.
+def whole_count(value: JsonValue | None) -> int | None:
+    """Return a non-negative whole count, or None for anything else.
+
+    Some servers serialize whole token counts as JSON floats, so 7.0 means 7.
+    """
     if isinstance(value, float) and value.is_integer() and value >= 0:
         return int(value)
-    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return None
+
+
+def _optional_token_count(value: JsonValue | None, field: str) -> int | None:
+    """Read one usage count; a fractional or negative count is an error, not a missing one."""
+    if value is None:
+        return None
+    count = whole_count(value)
+    if count is None:
         raise ValueError(f"server usage {field} must be a non-negative integer or null")
-    return value
+    return count
 
 
 def _usage(chunks: tuple[StreamChunk, ...]) -> tuple[int | None, int | None, int | None]:

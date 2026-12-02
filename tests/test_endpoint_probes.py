@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -12,13 +13,17 @@ from agentperf_local.cli import main
 from agentperf_local.deployment.endpoint_probes import (
     IGNORE_EOS_PROBE_OUTPUT_TOKENS,
     OLLAMA_RECORDED_POLICY_WARNING,
+    TOOL_CHOICE_PROBE_TOOL,
     IgnoreEosSupport,
+    IgnoreEosToolConflict,
     is_ollama_endpoint,
     probe_ignore_eos,
     probe_served_context_tokens,
+    probe_tools_with_ignore_eos,
 )
 from agentperf_local.provenance.context import ContextObservationReason
-from tests.localhost_sse import SSE_OK_RESPONSE, LocalSseServer
+from agentperf_local.workload.schema import ToolDefinition
+from tests.localhost_sse import HTTP_BAD_REQUEST, HTTP_OK, SSE_OK_RESPONSE, LocalSseServer
 from tests.replay_workload import write_replay_workload
 
 MODEL = "served-model"
@@ -75,6 +80,52 @@ async def test_probe_reads_ignore_eos_support_and_binds_the_policy(
     # probe request streams, as the replay's turns do.
     assert [request.asks_ignore_eos for request in stub.requests] == [True, False][:expected_requests]
     assert all(request.body_json is not None and request.body_json.get("stream") is True for request in stub.requests)
+
+
+FULL = IGNORE_EOS_PROBE_OUTPUT_TOKENS
+
+
+@pytest.mark.parametrize(
+    ("rejects_with_tools", "none_breaks", "busy_first", "status", "choice", "error", "budgets"),
+    (
+        pytest.param(False, None, False, HTTP_OK, None, None, [1], id="no-conflict"),
+        pytest.param(True, None, False, HTTP_OK, "none", None, [1, 1, 1, FULL], id="none-rescues"),
+        pytest.param(True, "prompt", False, HTTP_OK, None, "changes the prompt", [1, 1, 1, FULL], id="changes-prompt"),
+        pytest.param(True, "length", False, HTTP_OK, None, "stops at 2 of 512", [1, 1, 1, FULL], id="stops-short"),
+        # A refusal that does not repeat, or that the request without ignore_eos shares, is not the conflict.
+        pytest.param(False, None, True, HTTP_OK, None, None, [1, 1, 1], id="busy-first-request"),
+        pytest.param(False, None, False, HTTP_BAD_REQUEST, None, None, [1, 1], id="refuses-every-tool-request"),
+    ),
+)
+async def test_tool_choice_none_is_used_only_when_it_alone_serves_an_exact_tool_turn(
+    rejects_with_tools: bool,
+    none_breaks: Literal["prompt", "length"] | None,
+    busy_first: bool,
+    status: int,
+    choice: str | None,
+    error: str | None,
+    budgets: list[int],
+) -> None:
+    """tool_choice none replaces the default only when ignore_eos makes the default refuse and none keeps the turn.
+
+    A refusal that tool_choice none cannot rescue raises before the run, since every turn with tools would fail.
+    """
+    async with LocalSseServer(
+        (SSE_OK_RESPONSE,),
+        status=status,
+        rejects_ignore_eos_with_tools=rejects_with_tools,
+        tool_choice_none_breaks=none_breaks,
+        unavailable_first_request=busy_first,
+    ) as stub:
+        if error is None:
+            assert await probe_tools_with_ignore_eos(stub.base_url, MODEL, "python") == choice
+        else:
+            with pytest.raises(IgnoreEosToolConflict, match=f"tool_choice none {error}"):
+                await probe_tools_with_ignore_eos(stub.base_url, MODEL, "python")
+
+    # The checks take one token each; only tool_choice none runs the whole budget.
+    assert [request.body_json and request.body_json.get("max_tokens") for request in stub.requests] == budgets
+    assert all(request.body_json is not None and request.body_json.get("tools") for request in stub.requests)
 
 
 @pytest.mark.parametrize(
@@ -176,6 +227,50 @@ async def test_run_refuses_exact_policy_when_the_server_drops_ignore_eos(
     # One probe request settled it; no turn ran and no binding was written.
     assert [request.method for request in server.requests if request.method == "POST"] == ["POST"]
     assert not (output_dir / "measurement.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("tool_choice_args", "expected_note"),
+    (((), True), (("--tool-choice", "none"), False)),
+    ids=("server-decides", "user-choice"),
+)
+async def test_attached_run_sends_tool_choice_none_to_a_server_that_refuses_ignore_eos_with_tools(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], tool_choice_args: tuple[str, ...], expected_note: bool
+) -> None:
+    """An attached server that refuses ignore_eos with tools keeps the exact policy through tool_choice none."""
+    manifest_path = write_replay_workload(
+        tmp_path / "workload",
+        name="Tools with ignore_eos test",
+        tools=(ToolDefinition(definition=TOOL_CHOICE_PROBE_TOOL),),
+    )
+    output_dir = tmp_path / "results"
+
+    async with LocalSseServer((SSE_OK_RESPONSE,), rejects_ignore_eos_with_tools=True) as server:
+        status = await asyncio.to_thread(
+            main,
+            [
+                "run",
+                str(manifest_path),
+                "--base-url",
+                server.base_url,
+                "--model",
+                "served-model",
+                "--output-dir",
+                str(output_dir),
+                "--client",
+                "python",
+                *tool_choice_args,
+            ],
+        )
+
+    captured = capsys.readouterr()
+    assert status == 0, captured.err
+    assert ("sending tool_choice none" in captured.err) is expected_note
+    # The replay's turn is the last request; it offers its tool, keeps ignore_eos and sends tool_choice none.
+    turn = server.requests[-1]
+    assert turn.body_json is not None and turn.body_json.get("tools")
+    assert turn.asks_ignore_eos
+    assert turn.asks_tool_choice_none
 
 
 @pytest.mark.parametrize("margin_args", ((), ("--output-token-margin", "16")), ids=("default-margin", "margin"))

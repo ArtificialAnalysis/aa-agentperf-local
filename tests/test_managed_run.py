@@ -544,6 +544,38 @@ def test_a_runtime_that_drops_ignore_eos_runs_only_under_the_recorded_policy(
     assert _port_is_free(runtime.port)
 
 
+def test_a_runtime_that_refuses_ignore_eos_with_tools_runs_exact_with_tool_choice_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A runtime that refuses ignore_eos with tools keeps the exact policy through tool_choice none."""
+    runtime = _install_fake_runtime(tmp_path, monkeypatch, "llama-cpp", "--refuse-ignore-eos-with-tools")
+    manifest_path = write_replay_workload(tmp_path / "workload", name="managed-tools-with-ignore-eos")
+    output_dir = tmp_path / "results"
+
+    status = main(
+        [
+            "managed-run",
+            str(manifest_path),
+            "--output-dir",
+            str(output_dir),
+            "--profile-id",
+            runtime.candidate.profile_id,
+            "--framework",
+            "llama-cpp",
+            "--client",
+            "python",
+            "--port",
+            str(runtime.port),
+            "--no-power",
+        ]
+    )
+
+    assert status == 0, capsys.readouterr().err
+    summary = orjson.loads((output_dir / "summary.json").read_bytes())
+    assert summary["config"]["output_tokens"]["policy"] == "exact"
+    assert summary["config"]["sampling"]["extra_body"]["tool_choice"] == "none"
+
+
 @pytest.mark.parametrize("precreated", (True, False), ids=("user-folder", "pipeline-folder"))
 def test_a_managed_run_that_fails_to_start_removes_only_a_folder_it_created(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], precreated: bool

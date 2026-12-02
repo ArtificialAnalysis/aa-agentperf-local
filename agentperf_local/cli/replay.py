@@ -68,6 +68,7 @@ from agentperf_local.deployment.endpoint_probes import (
     OLLAMA_RECORDED_POLICY_WARNING,
     IgnoreEosProbeResult,
     IgnoreEosSupport,
+    exact_run_tool_choice,
     is_ollama_endpoint,
     probe_ignore_eos,
     probe_served_context_tokens,
@@ -109,6 +110,7 @@ from agentperf_local.provenance.hardware import (
 from agentperf_local.replay.config import (
     OutputTokenPolicy,
     RunConfig,
+    ToolChoice,
 )
 from agentperf_local.replay.runner import RunBoundaryEvent, RunResult, TurnResult
 from agentperf_local.reports.progress import TerminalRunObserver
@@ -398,6 +400,26 @@ def _warn_non_comparable_context(run_context: RunContextFacts) -> None:
     )
 
 
+async def _resolve_tool_choice(config: RunConfig) -> ToolChoice | None:
+    """Return the tool_choice this exact run sends, and say when the server needs tool_choice none."""
+    choice = await exact_run_tool_choice(
+        config.base_url,
+        config.model,
+        config.client_backend,
+        config.api_key,
+        output_token_policy=config.output_token_policy,
+        chosen=config.tool_choice,
+    )
+    if choice != config.tool_choice:
+        print(
+            "note: the server refuses ignore_eos on a request with tools; "
+            f"sending tool_choice {choice}: the prompt stays the same, and only tool-call handling changes, "
+            "which the replay does not measure",
+            file=sys.stderr,
+        )
+    return choice
+
+
 def _warn_undetermined_ignore_eos(capability: IgnoreEosProbeResult) -> None:
     """Say when the probe could not tell whether the server honors ignore_eos, so the run keeps exact."""
     if capability.support is IgnoreEosSupport.UNDETERMINED:
@@ -493,6 +515,7 @@ def run_command(namespace: argparse.Namespace) -> int:
         )
         require_measurable_exact_policy(capability)
         _warn_undetermined_ignore_eos(capability)
+        config = replace_fields(config, tool_choice=asyncio.run(_resolve_tool_choice(config)))
     progress = read_boolean(namespace, "progress")
     observer = _CliManagedObserver(
         progress=(

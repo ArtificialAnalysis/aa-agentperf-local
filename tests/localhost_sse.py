@@ -3,15 +3,25 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+from typing import Literal
 
 import orjson
 from pydantic import BaseModel
 
-from tests.sse_ignore_eos import ignore_eos_max_tokens_of, parse_request, rewrite_event
+from tests.sse_ignore_eos import (
+    LLAMA_CPP_TOOL_GRAMMAR_REFUSAL,
+    ignore_eos_max_tokens_of,
+    map_data_event,
+    parse_request,
+    refuses_ignore_eos_with_tools,
+    rewrite_event,
+)
 
 HTTP_OK = 200
 HTTP_BAD_REQUEST = 400
 HTTP_NOT_FOUND = 404
+HTTP_SERVICE_UNAVAILABLE = 503
 OLLAMA_VERSION = "0.12.0"
 OLLAMA_IDENTITY_PATHS = ("/api/version", "/api/tags")
 SERVER_CLOSE_TIMEOUT_SECONDS = 1.0
@@ -39,6 +49,11 @@ class CapturedRequest(BaseModel, frozen=True):
         """Return whether this completion request carried the ignore_eos field."""
         return self.body_json is not None and self.body_json.get("ignore_eos") is True
 
+    @property
+    def asks_tool_choice_none(self) -> bool:
+        """Return whether this request carried tool_choice none."""
+        return self.body_json is not None and self.body_json.get("tool_choice") == "none"
+
 
 class LocalSseServer:
     """Serve deterministic SSE bytes over an ephemeral localhost socket."""
@@ -58,6 +73,9 @@ class LocalSseServer:
         owned_by: str | None = None,
         honours_ignore_eos: bool = True,
         rejects_ignore_eos: bool = False,
+        rejects_ignore_eos_with_tools: bool = False,
+        tool_choice_none_breaks: Literal["prompt", "length"] | None = None,
+        unavailable_first_request: bool = False,
         answers_as_ollama: bool = False,
         answers_ollama_version_only: bool = False,
         ollama_trickle_seconds: float = 0.0,
@@ -67,6 +85,13 @@ class LocalSseServer:
         # strict gateway refuses any request that carries the field.
         self._honours_ignore_eos = honours_ignore_eos
         self._rejects_ignore_eos = rejects_ignore_eos
+        # A server can refuse ignore_eos on a request with tools, as llama.cpp from b12489
+        # does. tool_choice none can break the rescue: a template may render it with
+        # another prompt length, or a server may stop early under it.
+        self._rejects_ignore_eos_with_tools = rejects_ignore_eos_with_tools
+        self._tool_choice_none_breaks = tool_choice_none_breaks
+        # A server under load can answer one request 503 and the next normally.
+        self._unavailable_first_request = unavailable_first_request
         # Ollama answers both identity paths; an impostor answers /api/version alone.
         self._answers_as_ollama = answers_as_ollama
         self._answers_ollama_version = answers_as_ollama or answers_ollama_version_only
@@ -146,6 +171,12 @@ class LocalSseServer:
         if self._rejects_ignore_eos and request.asks_ignore_eos:
             body = orjson.dumps({"error": {"message": "unknown field: ignore_eos"}})
             return _json_response(body, status=HTTP_BAD_REQUEST, keep_alive=self._keep_alive)
+        if self._unavailable_first_request and len(self.requests) == 1:
+            body = orjson.dumps({"error": {"message": "server busy"}})
+            return _json_response(body, status=HTTP_SERVICE_UNAVAILABLE, keep_alive=self._keep_alive)
+        if self._rejects_ignore_eos_with_tools and refuses_ignore_eos_with_tools(request.body_json):
+            body = orjson.dumps({"error": {"message": LLAMA_CPP_TOOL_GRAMMAR_REFUSAL}})
+            return _json_response(body, status=HTTP_BAD_REQUEST, keep_alive=self._keep_alive)
         return None
 
     async def _write_canned(self, writer: asyncio.StreamWriter, canned: bytes, *, trickle: bool) -> None:
@@ -172,8 +203,11 @@ class LocalSseServer:
                     continue
                 response_chunks = self._responses[min(self._response_number, len(self._responses) - 1)]
                 self._response_number += 1
-                if self._honours_ignore_eos:
+                breaks = self._tool_choice_none_breaks if request.asks_tool_choice_none else None
+                if self._honours_ignore_eos and breaks != "length":
                     response_chunks = _honour_ignore_eos(request.body_json, response_chunks)
+                if breaks == "prompt":
+                    response_chunks = _map_events(response_chunks, _longer_prompt)
                 writer.write(
                     _response_head(
                         self._status,
@@ -215,6 +249,23 @@ def _json_response(body: bytes, *, keep_alive: bool, status: int = HTTP_OK) -> b
     return head + body
 
 
+def _map_events(chunks: tuple[bytes, ...], rewrite: Callable[[bytes], bytes]) -> tuple[bytes, ...]:
+    """Rewrite every event; a chunk may bundle several events joined by blank lines."""
+    return tuple(b"\n\n".join(rewrite(event) for event in chunk.split(b"\n\n")) for chunk in chunks)
+
+
+def _longer_prompt(event: bytes) -> bytes:
+    """Report one more prompt token in a usage event, as a template that renders differently does."""
+
+    def add_prompt_token(data: dict[str, object]) -> None:
+        usage = data.get("usage")
+        prompt_tokens = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+        if isinstance(usage, dict) and isinstance(prompt_tokens, int):
+            usage["prompt_tokens"] = prompt_tokens + 1
+
+    return map_data_event(event, add_prompt_token)
+
+
 def _honour_ignore_eos(request: dict[str, object] | None, chunks: tuple[bytes, ...]) -> tuple[bytes, ...]:
     """Answer an ignore_eos request the way a real server does.
 
@@ -225,8 +276,7 @@ def _honour_ignore_eos(request: dict[str, object] | None, chunks: tuple[bytes, .
     max_tokens = ignore_eos_max_tokens_of(request)
     if max_tokens is None:
         return chunks
-    # A chunk may bundle several events joined by blank lines; rewrite each and rejoin.
-    return tuple(b"\n\n".join(rewrite_event(event, max_tokens) for event in chunk.split(b"\n\n")) for chunk in chunks)
+    return _map_events(chunks, lambda event: rewrite_event(event, max_tokens))
 
 
 async def _read_request(reader: asyncio.StreamReader) -> CapturedRequest:

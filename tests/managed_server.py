@@ -11,7 +11,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import orjson
 
-from tests.sse_ignore_eos import ignore_eos_max_tokens, rewrite_event
+from tests.sse_ignore_eos import (
+    LLAMA_CPP_TOOL_GRAMMAR_REFUSAL,
+    ignore_eos_max_tokens,
+    parse_request,
+    refuses_ignore_eos_with_tools,
+    rewrite_event,
+)
 
 DEFAULT_SERVED_CONTEXT_TOKENS = 65536
 # One short streamed answer: two visible tokens, a usage block, then the terminator.
@@ -43,7 +49,11 @@ def _events_for(body: bytes, honors_ignore_eos: bool) -> tuple[bytes, ...]:
 
 
 def _handler(
-    model_alias: str, served_context_tokens: int | None, backend: str, honors_ignore_eos: bool
+    model_alias: str,
+    served_context_tokens: int | None,
+    backend: str,
+    honors_ignore_eos: bool,
+    refuse_ignore_eos_with_tools: bool,
 ) -> type[BaseHTTPRequestHandler]:
     class ModelHandler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
@@ -51,6 +61,9 @@ def _handler(
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
             body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            if refuse_ignore_eos_with_tools and refuses_ignore_eos_with_tools(parse_request(body)):
+                self.send_error(HTTPStatus.BAD_REQUEST, LLAMA_CPP_TOOL_GRAMMAR_REFUSAL)
+                return
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
@@ -105,6 +118,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--backend", default="llama-cpp", choices=("llama-cpp", "sglang", "vllm", "splash"))
     parser.add_argument("--token-pool", type=int, default=DEFAULT_SERVED_CONTEXT_TOKENS)
     parser.add_argument("--drop-ignore-eos", action="store_true", help="stop early like a server without ignore_eos")
+    parser.add_argument(
+        "--refuse-ignore-eos-with-tools", action="store_true", help="refuse ignore_eos on a request with tools"
+    )
     namespace = parser.parse_args(argv)
     port = namespace.port
     model_alias = namespace.alias
@@ -134,7 +150,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         print(STARTUP_LINES[namespace.platform].replace("1/1", offloaded), file=sys.stderr, flush=True)
     server = ThreadingHTTPServer(
-        ("127.0.0.1", port), _handler(model_alias, served_context_tokens, backend, not namespace.drop_ignore_eos)
+        ("127.0.0.1", port),
+        _handler(
+            model_alias,
+            served_context_tokens,
+            backend,
+            not namespace.drop_ignore_eos,
+            namespace.refuse_ignore_eos_with_tools,
+        ),
     )
     try:
         server.serve_forever()

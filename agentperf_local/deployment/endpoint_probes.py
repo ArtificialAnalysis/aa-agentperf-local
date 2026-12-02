@@ -4,6 +4,10 @@
 - `model_entry`, `reported_context_tokens`: the model-list reading that managed readiness shares.
 - `is_ollama_endpoint`: two cheap GETs that name an Ollama server before any long probe.
 - `probe_ignore_eos`: the behavioral probe the exact policy depends on.
+- `probe_tools_with_ignore_eos`, `IgnoreEosToolConflict`: whether tool_choice none rescues exact
+  turns that carry tools.
+- `exact_run_tool_choice`, `ToolChoiceProber`: the tool_choice a run sends, and the probe it asks.
+- `server_root`: the server address without its OpenAI-compatible path.
 - `require_measurable_exact_policy`: the refusal both run commands apply to its result.
 - `probe_request`, `stream_usage`, `PROBE_MAX_CONNECTIONS`: the request, usage reader, and
   connection cap every endpoint probe shares, runtime qualification included.
@@ -12,7 +16,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from enum import StrEnum
 
 import httpx
@@ -26,9 +30,10 @@ from agentperf_local.common.json_fields import lenient_integer
 from agentperf_local.common.json_types import JsonObject, JsonValue, normalize_json_object
 from agentperf_local.deployment.catalog import DeploymentFramework
 from agentperf_local.metrics.decode import StreamChunk, decode_sse_reads
+from agentperf_local.metrics.request import whole_count
 from agentperf_local.metrics.response import parse_response_channels
 from agentperf_local.provenance.context import ContextObservationReason
-from agentperf_local.replay.config import OutputTokenPolicy
+from agentperf_local.replay.config import OutputTokenPolicy, ToolChoice
 from agentperf_local.replay.fidelity import generated_whole_budget
 
 DEFAULT_PROBE_OUTPUT_TOKENS = 128
@@ -43,6 +48,21 @@ CONTEXT_PROBE_TIMEOUT_SECONDS = 5.0
 IGNORE_EOS_PROBE_OUTPUT_TOKENS = 512
 IGNORE_EOS_PROBE_TIMEOUT_SECONDS = 180.0
 IGNORE_EOS_PROBE_PROMPT = "Reply with exactly the word: hi"
+# A server rejects request options that conflict when it checks the request, before it
+# generates a token (llama.cpp b12887: HTTP 400 in 5 ms). Usage reports the prompt at any
+# length. So one token answers both questions. A server that fails only mid-generation
+# passes this check, and its turns fail in the replay instead.
+REFUSAL_CHECK_OUTPUT_TOKENS = 1
+# One tool, so the server renders tool definitions and applies its tool-call handling
+# the way it does for a replay turn.
+TOOL_CHOICE_PROBE_TOOL: JsonObject = {
+    "type": "function",
+    "function": {
+        "name": "bash",
+        "description": "Run a shell command.",
+        "parameters": {"type": "object", "properties": {"cmd": {"type": "string"}}, "required": ["cmd"]},
+    },
+}
 
 OLLAMA_IDENTITY_TIMEOUT_SECONDS = 5.0
 OPENAI_COMPATIBLE_PATH_SUFFIX = "/v1"
@@ -93,7 +113,8 @@ def stream_usage(chunks: tuple[StreamChunk, ...]) -> tuple[int | None, int | Non
         value = chunk.data.get("usage")
         if not isinstance(value, dict):
             continue
-        return lenient_integer(value, "prompt_tokens"), lenient_integer(value, "completion_tokens")
+        # The replay's own count rule, so a probe and a turn read one usage block alike.
+        return whole_count(value.get("prompt_tokens")), whole_count(value.get("completion_tokens"))
     return None, None
 
 
@@ -121,6 +142,11 @@ def served_context_tokens(raw_model: JsonObject) -> int | None:
     return None
 
 
+def server_root(base_url: str) -> str:
+    """Return the server address without the OpenAI-compatible path, for its own endpoints."""
+    return base_url.rstrip("/").removesuffix(OPENAI_COMPATIBLE_PATH_SUFFIX)
+
+
 def _splash_status_context_tokens(client: httpx.Client, base_url: str) -> int | None:
     """Return the context window a Splash server reports on its status endpoint.
 
@@ -128,7 +154,7 @@ def _splash_status_context_tokens(client: httpx.Client, base_url: str) -> int | 
     the window the engine granted, and the server exits rather than grant a smaller
     window than it was asked for.
     """
-    status_url = base_url.rstrip("/").removesuffix(OPENAI_COMPATIBLE_PATH_SUFFIX) + SPLASH_STATUS_PATH
+    status_url = server_root(base_url) + SPLASH_STATUS_PATH
     try:
         response = client.get(status_url)
         response.raise_for_status()
@@ -229,6 +255,7 @@ class ProbeAnswer(BaseModel, frozen=True):
 
     finish_reason: str | None
     completion_tokens: int | None
+    prompt_tokens: int | None = None
 
     @property
     def spent_whole_budget(self) -> bool:
@@ -303,7 +330,7 @@ async def _answers_as_ollama(base_url: str, api_key: SecretStr | None, deadline_
     server can listen on 11434. httpx timeouts apply per read, so a server that trickles
     bytes would outlast them; the deadline bounds the whole check.
     """
-    root = base_url.rstrip("/").removesuffix(OPENAI_COMPATIBLE_PATH_SUFFIX)
+    root = server_root(base_url)
     headers = {} if api_key is None else {"Authorization": f"Bearer {api_key.get_secret_value()}"}
     try:
         async with (
@@ -339,6 +366,20 @@ def ignore_eos_probe_request(model: str, *, ignore_eos: bool) -> CompletionReque
     )
 
 
+def _tool_probe_request(
+    model: str, *, ignore_eos: bool, max_tokens: int, tool_choice: ToolChoice | None = None
+) -> CompletionRequest:
+    """Build the one-word probe with one tool, as a replay turn that offers tools is built."""
+    return probe_request(
+        model=model,
+        messages=({"role": "user", "content": IGNORE_EOS_PROBE_PROMPT},),
+        tools=(TOOL_CHOICE_PROBE_TOOL,),
+        max_tokens=max_tokens,
+        tool_choice=tool_choice,
+        ignore_eos=ignore_eos,
+    )
+
+
 async def _answer(client: CompletionClient, request: CompletionRequest) -> ProbeOutcome:
     """Send one probe request and read it the way the replay reads a turn."""
     try:
@@ -348,8 +389,13 @@ async def _answer(client: CompletionClient, request: CompletionRequest) -> Probe
     chunks = decode_sse_reads(result.reads)
     if result.aborted or not chunks:
         return ProbeFailure.REFUSED
-    _, completion_tokens = stream_usage(chunks)
-    return ProbeAnswer(finish_reason=parse_response_channels(chunks).finish_reason, completion_tokens=completion_tokens)
+    try:
+        finish_reason = parse_response_channels(chunks).finish_reason
+    except ValueError:
+        # A 200 stream that carries an error event refused the request as surely as a 400.
+        return ProbeFailure.REFUSED
+    prompt_tokens, completion_tokens = stream_usage(chunks)
+    return ProbeAnswer(finish_reason=finish_reason, prompt_tokens=prompt_tokens, completion_tokens=completion_tokens)
 
 
 def _needs_control(asked: ProbeOutcome) -> bool:
@@ -410,3 +456,97 @@ async def probe_ignore_eos(
         support=_support(asked, control),
         observed=asked if isinstance(asked, ProbeAnswer) else None,
     )
+
+
+async def probe_tools_with_ignore_eos(
+    base_url: str,
+    model: str,
+    client_backend: ClientBackend,
+    api_key: SecretStr | None = None,
+) -> ToolChoice | None:
+    """Return "none" when only tool_choice none lets an exact turn with tools run, else None.
+
+    The replay sends each turn's recorded history and never reads the model's tool calls.
+    So the server's tool-call handling (a decoding grammar, a call parser, a stop at a
+    parsed call) is not part of the measurement. Only the prompt and the output length
+    must stay the same. Some servers let that handling override ignore_eos. tool_choice
+    none switches the handling off, and the template still renders the tools. For
+    example, llama.cpp from b12489 refuses ignore_eos while a tool-call grammar is active.
+
+    The probe finds a refusal only. A one-word prompt does not make the model call a tool,
+    so it cannot see a server that stops at a parsed call. The probe keeps the server
+    default unless ignore_eos alone makes the default refuse: the same request without it
+    must succeed, and the refusal must repeat. So a transient error or an unrelated
+    refusal changes nothing. It gives tool_choice none only when that request runs to its
+    whole budget with the prompt token count of the default. Otherwise it raises, because
+    every exact turn with tools would fail.
+    """
+    client = streaming_client(
+        client_backend,
+        base_url=base_url,
+        api_key=api_key,
+        timeout_seconds=IGNORE_EOS_PROBE_TIMEOUT_SECONDS,
+        max_connections=PROBE_MAX_CONNECTIONS,
+    )
+    default_request = _tool_probe_request(model, ignore_eos=True, max_tokens=REFUSAL_CHECK_OUTPUT_TOKENS)
+    try:
+        if await _answer(client, default_request) is not ProbeFailure.REFUSED:
+            return None
+        rendered = await _answer(
+            client, _tool_probe_request(model, ignore_eos=False, max_tokens=REFUSAL_CHECK_OUTPUT_TOKENS)
+        )
+        # Only a refusal that ignore_eos causes, and that repeats, is this conflict.
+        if not isinstance(rendered, ProbeAnswer) or await _answer(client, default_request) is not ProbeFailure.REFUSED:
+            return None
+        none_answer = await _answer(
+            client,
+            _tool_probe_request(model, ignore_eos=True, max_tokens=IGNORE_EOS_PROBE_OUTPUT_TOKENS, tool_choice="none"),
+        )
+    finally:
+        await client.close()
+    problem = _tool_choice_none_problem(rendered, none_answer)
+    if problem is None:
+        return "none"
+    raise IgnoreEosToolConflict(
+        f"the server refuses ignore_eos on a request with tools, and tool_choice none {problem}; "
+        "use the recorded output-token policy"
+    )
+
+
+class IgnoreEosToolConflict(RuntimeError):
+    """Report a server whose exact turns with tools fail, and that tool_choice none cannot rescue."""
+
+
+def _tool_choice_none_problem(rendered: ProbeAnswer, none_answer: ProbeOutcome) -> str | None:
+    """Say why tool_choice none cannot stand in for the default, or None when it can."""
+    if not isinstance(none_answer, ProbeAnswer):
+        return "is refused too"
+    if rendered.prompt_tokens is None or none_answer.prompt_tokens is None:
+        return "cannot be checked, because the server reports no prompt token count"
+    if rendered.prompt_tokens != none_answer.prompt_tokens:
+        return f"changes the prompt from {rendered.prompt_tokens} to {none_answer.prompt_tokens} tokens"
+    if not none_answer.spent_whole_budget:
+        return f"stops at {none_answer.completion_tokens} of {IGNORE_EOS_PROBE_OUTPUT_TOKENS} tokens"
+    return None
+
+
+type ToolChoiceProber = Callable[[str, str, ClientBackend, SecretStr | None], Awaitable[ToolChoice | None]]
+
+
+async def exact_run_tool_choice(
+    base_url: str,
+    model: str,
+    client_backend: ClientBackend,
+    api_key: SecretStr | None,
+    *,
+    output_token_policy: OutputTokenPolicy,
+    chosen: ToolChoice | None,
+    prober: ToolChoiceProber = probe_tools_with_ignore_eos,
+) -> ToolChoice | None:
+    """Return the tool_choice a run sends: the user's choice, else what the server needs.
+
+    Only the exact policy sends ignore_eos, so only it can need tool_choice none.
+    """
+    if chosen is not None or output_token_policy != "exact":
+        return chosen
+    return await prober(base_url, model, client_backend, api_key)

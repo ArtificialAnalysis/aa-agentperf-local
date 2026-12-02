@@ -22,9 +22,13 @@ from agentperf_local.deployment.context_policy import (
 from agentperf_local.deployment.endpoint_probes import (
     ContextProbeResult,
     IgnoreEosProbeResult,
+    IgnoreEosToolConflict,
+    ToolChoiceProber,
+    exact_run_tool_choice,
     is_ollama_endpoint,
     probe_ignore_eos,
     probe_served_context_tokens,
+    probe_tools_with_ignore_eos,
 )
 from agentperf_local.deployment.frameworks import (
     FrameworkOffer,
@@ -53,7 +57,7 @@ from agentperf_local.provenance.benchmark import (
 )
 from agentperf_local.provenance.context import ContextObservationReason, RunContextFacts
 from agentperf_local.provenance.hardware import HardwareSnapshot, collect_hardware_snapshot
-from agentperf_local.replay.config import OutputTokenPolicy, RunConfig
+from agentperf_local.replay.config import OutputTokenPolicy, RunConfig, ToolChoice
 from agentperf_local.replay.runner import run_manifest
 from agentperf_local.reports.progress import ANSI_SEQUENCE_PATTERN
 from agentperf_local.reports.reporting import (
@@ -94,6 +98,7 @@ async def _execute_validated_replay(
     observer: TuiReplayObserver,
     *,
     output_token_policy: OutputTokenPolicy,
+    tool_choice: ToolChoice | None,
     context_probe: ContextProbeResult,
     run_id: str,
 ) -> ReplayExecution:
@@ -105,7 +110,7 @@ async def _execute_validated_replay(
         api_key=api_key,
         client_backend=request.client_backend,
         output_token_policy=output_token_policy,
-        tool_choice=request.tool_choice,
+        tool_choice=tool_choice,
         first_chunk_is_first_token=first_chunk_carries_first_token(context_probe.listed_framework),
     )
     # Preflight stays offline; the only pre-replay contact is the /models probe whose
@@ -209,6 +214,7 @@ class LocalReplayController:
         probe_ignore_eos
     )
     ollama_detector: Callable[[str, SecretStr | None], bool] = is_ollama_endpoint
+    tool_choice_prober: ToolChoiceProber = probe_tools_with_ignore_eos
 
     def preflight(self, request: ReplayRequest) -> ReplayPreflight:
         """Validate the manifest and fresh artifact destinations."""
@@ -282,18 +288,31 @@ class LocalReplayController:
         # Ollama is known to drop ignore_eos, so its cheap identity check stands in for the
         # generation probe, and the consent step has already warned the user.
         output_token_policy: OutputTokenPolicy
+        tool_choice = request.tool_choice
         if await asyncio.to_thread(self.detects_ollama, request):
             output_token_policy = "recorded"
             observer.on_activity(RunActivity(kind=RunActivityKind.OUTPUT_POLICY_CHOSEN, ollama_endpoint=True))
         else:
+            api_key = None if request.api_key_env is None else require_api_key_value(request.api_key_env)
             capability = await self.ignore_eos_prober(
-                request.normalized_base_url,
-                request.endpoint_model,
-                request.client_backend,
-                None if request.api_key_env is None else require_api_key_value(request.api_key_env),
+                request.normalized_base_url, request.endpoint_model, request.client_backend, api_key
             )
             output_token_policy = capability.output_token_policy
             observer.on_activity(RunActivity(kind=RunActivityKind.OUTPUT_POLICY_CHOSEN, ignore_eos_probe=capability))
+            try:
+                tool_choice = await exact_run_tool_choice(
+                    request.normalized_base_url,
+                    request.endpoint_model,
+                    request.client_backend,
+                    api_key,
+                    output_token_policy=output_token_policy,
+                    chosen=tool_choice,
+                    prober=self.tool_choice_prober,
+                )
+            except IgnoreEosToolConflict as error:
+                # The probe's refusal names token counts, never the URL. The TUI has no policy
+                # control, so the way out is the command line.
+                raise EndpointProblem(f"{error} (agentperf-local run --output-token-policy recorded)") from error
         measurement_path = request.output_dir / MEASUREMENT_BINDING_FILENAME
         created_output_dir = not await asyncio.to_thread(request.output_dir.exists)
         await asyncio.to_thread(write_measurement_binding, measurement_path, binding)
@@ -302,6 +321,7 @@ class LocalReplayController:
                 request,
                 observer,
                 output_token_policy=output_token_policy,
+                tool_choice=tool_choice,
                 context_probe=probe,
                 run_id=binding.run_id,
             )
