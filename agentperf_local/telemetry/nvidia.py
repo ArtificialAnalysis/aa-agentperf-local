@@ -416,6 +416,53 @@ class _AttemptOutcome(BaseModel, frozen=True):
     failure_code: str | None = None
     process_exit_code: int | None = None
     rejected_query: bool = False
+    fallback_to_legacy_power: bool = False
+
+
+def _probe_legacy_power(
+    config: CollectorConfig,
+    stop_event: threading.Event | None,
+) -> bool:
+    """Report whether the legacy instantaneous power field returns a numeric reading."""
+    try:
+        process = subprocess.Popen(
+            config.command(LEGACY_NVIDIA_FIELDS),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            bufsize=0,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0,
+        )
+    except OSError:
+        return False
+    stdout = process.stdout
+    stderr = process.stderr
+    if stdout is None or stderr is None:
+        _finish_process(process, intentional_stop=True)
+        return False
+    stderr_buffer = bytearray()
+    stdout_chunks: queue.Queue[bytes] = queue.Queue()
+    readers = _start_pipe_readers(
+        stdout=stdout,
+        stderr=stderr,
+        stdout_chunks=stdout_chunks,
+        stderr_buffer=stderr_buffer,
+    )
+    has_power = False
+    try:
+        for line in _stream_lines(stdout_chunks, stop_event):
+            if not line or line.isspace():
+                continue
+            try:
+                sample = parse_nvidia_csv_line(line, monotonic_ns=max(time.monotonic_ns(), 1))
+            except ValueError:
+                break
+            has_power = sample.power_w is not None
+            break
+    finally:
+        _finish_process(process, intentional_stop=True)
+        for reader in readers:
+            reader.join(timeout=STOP_CHECK_SECONDS)
+    return has_power
 
 
 def _collect_once(
@@ -424,6 +471,7 @@ def _collect_once(
     fields: tuple[str, ...],
     output: BinaryIO,
     stop_event: threading.Event | None,
+    fallback_on_missing_power: bool = False,
 ) -> _AttemptOutcome:
     """Run one collector process and write every parsed sample."""
     try:
@@ -451,6 +499,8 @@ def _collect_once(
     unparseable_line_count = 0
     last_monotonic_ns = 0
     reached_limit = False
+    fallback_to_legacy_power = False
+    checked_missing_power = not fallback_on_missing_power
     stderr_buffer = bytearray()
     stdout_chunks: queue.Queue[bytes] = queue.Queue()
     readers = _start_pipe_readers(
@@ -472,6 +522,21 @@ def _collect_once(
                 # its own interval and nothing else. The raw text never reaches the file.
                 unparseable_line_count += 1
                 sample = NvidiaSample.all_missing(monotonic_ns)
+            else:
+                if not checked_missing_power:
+                    checked_missing_power = True
+                    # Some NVIDIA drivers (for example A100 PCIe on driver 580+) accept
+                    # power.draw.average without error yet report [N/A] on every sample
+                    # while power.draw reports live Watts. Probe once before writing.
+                    if (
+                        sample_count == 0
+                        and sample.power_w is None
+                        and sample.missing_value_count < len(NORMALIZED_FIELDS)
+                        and not _stopped(stop_event)
+                        and _probe_legacy_power(config, stop_event)
+                    ):
+                        fallback_to_legacy_power = True
+                        break
             last_monotonic_ns = monotonic_ns
             _write_line(output, sample.to_json())
             sample_count += 1
@@ -479,7 +544,7 @@ def _collect_once(
             if config.sample_limit is not None and sample_count >= config.sample_limit:
                 reached_limit = True
                 break
-        intentional_stop = reached_limit or _stopped(stop_event)
+        intentional_stop = reached_limit or fallback_to_legacy_power or _stopped(stop_event)
         process_exit_code = _finish_process(process, intentional_stop)
     except BaseException:
         # A failure here must not leave the collector process running behind the benchmark.
@@ -499,6 +564,7 @@ def _collect_once(
         failure_code=failure_code,
         process_exit_code=process_exit_code,
         rejected_query=sample_count == 0 and process_exit_code != 0 and _rejected_query(stderr_text),
+        fallback_to_legacy_power=fallback_to_legacy_power,
     )
 
 
@@ -512,8 +578,14 @@ def collect_nvidia_telemetry(
     descriptor = os.open(config.output_path, NEW_FILE_OPEN_FLAGS, TELEMETRY_FILE_PERMISSIONS)
     with os.fdopen(descriptor, "wb", buffering=0) as output:
         _write_line(output, _header(config))
-        outcome = _collect_once(config=config, fields=NVIDIA_FIELDS, output=output, stop_event=stop_event)
-        if outcome.rejected_query and not _stopped(stop_event):
+        outcome = _collect_once(
+            config=config,
+            fields=NVIDIA_FIELDS,
+            output=output,
+            stop_event=stop_event,
+            fallback_on_missing_power=True,
+        )
+        if (outcome.rejected_query or outcome.fallback_to_legacy_power) and not _stopped(stop_event):
             outcome = _collect_once(config=config, fields=LEGACY_NVIDIA_FIELDS, output=output, stop_event=stop_event)
         failure_code = outcome.failure_code
         # The footer codes are a closed schema enum, so a collection without one parsed
