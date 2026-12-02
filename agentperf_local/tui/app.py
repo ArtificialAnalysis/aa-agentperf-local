@@ -1650,6 +1650,9 @@ class AgentPerfLocalApp(App[TuiOutcome]):
 
     def on_checkbox_changed(self, event: Checkbox.Changed) -> None:
         """Offer Run once the user accepts the network action and, for a user-run server, it has answered."""
+        if not self.is_running:
+            # Shutdown removes the form before queued changes drain; see on_select_changed.
+            return
         if event.checkbox.id == "submit-checkbox":
             self.submit_requested = event.checkbox.value
             return
@@ -1712,6 +1715,11 @@ class AgentPerfLocalApp(App[TuiOutcome]):
 
     def on_select_changed(self, event: Select.Changed) -> None:
         """Reveal the custom path, or rebind the managed launch to another device."""
+        if not self.is_running:
+            # Textual clears the running flag, then removes the screen's widgets while the
+            # app still drains its queue. A change that a setup rebuild queued just before
+            # exit would otherwise query a form that is gone.
+            return
         if event.select.id == "managed-device-select":
             self._sync_managed_deployment_controls()
             return
