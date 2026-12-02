@@ -69,14 +69,14 @@ deployment:
     recurrent_state_slots: 1
     constant_state_bytes: 25165824
     # vLLM reserves its --gpu-memory-utilization share whatever the model needs, so the floor
-    # is that share (100 GiB), as in most DGX Spark vLLM recipes. Measured need is 4.47 GiB:
-    # 0.18 weights over the files, 1.67 non-torch, 2.28 activations, 0.34 CUDA graphs.
+    # is that share (100 GiB), as in most DGX Spark vLLM recipes. Measured need is 4.17 GiB:
+    # 0.20 weights over the files, 3.21 non-torch, 0.57 peak activations, 0.19 CUDA graphs.
     runtime_overhead_bytes: 85711443379
-  # No vLLM release serves Inkling 2 yet: this is the build in vllm/vllm-openai:inkling-2-mini,
-  # index digest sha256:c2dc759f5984f69c1e2418c6af7c26eb756f5ed2a8934c768ae1253645d1449e.
-  # Its commit is not on GitHub, so runs cannot be submitted until a release.
+  # No vLLM release serves Inkling 2 yet (support landed in vllm-project/vllm#69028). This is
+  # the nightly image vllm/vllm-openai:nightly-94e09ea83c2bc6fcdf169fe80694dfb9b97f14c1,
+  # index digest sha256:3f80650e404965216b36042caca709598d4163342366d86c4247a06541eca81d.
   runtime_versions:
-    vllm: 0.1.dev25855+g7cb5dae22.cu130
+    vllm: 0.34.1rc1.dev353+g94e09ea83
   vllm:
     arguments:
     - --kv-cache-dtype

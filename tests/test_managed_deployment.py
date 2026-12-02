@@ -1814,7 +1814,7 @@ def test_recipe_launch_command_carries_its_pinned_flags(
 
 
 DEVELOPMENT_BUILD = "0.1.dev20073+g8e685d198"
-CUDA_DEVELOPMENT_BUILD = "0.1.dev25855+g7cb5dae22.cu130"
+CANDIDATE_DEVELOPMENT_BUILD = "0.34.1rc1.dev353+g94e09ea83"
 
 
 @pytest.mark.parametrize(
@@ -1826,8 +1826,8 @@ CUDA_DEVELOPMENT_BUILD = "0.1.dev25855+g7cb5dae22.cu130"
         (DEVELOPMENT_BUILD, DEVELOPMENT_BUILD, None),
         (DEVELOPMENT_BUILD, "0.1.dev20074+g1234567", "development build 0.1.dev20073"),
         (DEVELOPMENT_BUILD, "0.30.0", "development build 0.1.dev20073"),
-        (CUDA_DEVELOPMENT_BUILD, CUDA_DEVELOPMENT_BUILD, None),
-        (CUDA_DEVELOPMENT_BUILD, "0.1.dev25855+g7cb5dae22", "development build 0.1.dev25855"),
+        (CANDIDATE_DEVELOPMENT_BUILD, CANDIDATE_DEVELOPMENT_BUILD, None),
+        (CANDIDATE_DEVELOPMENT_BUILD, "0.34.1rc1", "development build 0.34.1rc1.dev353"),
     ],
 )
 def test_vllm_launch_serves_only_the_pinned_version(

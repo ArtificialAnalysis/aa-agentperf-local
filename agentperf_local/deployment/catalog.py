@@ -30,10 +30,11 @@ REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 # The Artificial Analysis model_releases.slug of the recipe's base model, such as qwen3-8-27b.
 MODEL_RELEASE_SLUG = re.compile(MODEL_RELEASE_SLUG_PATTERN)
 RELEASE_VERSION_PARTS = 3
-# A development build is pinned by its exact version string, such as 0.1.dev20073+g8e685d198:
-# a base version, a commit count, and the abbreviated commit it was built from. A CUDA
-# build may end in its toolkit, such as .cu130; no other suffix is accepted yet.
-DEVELOPMENT_BUILD_PATTERN = re.compile(r"^\d+\.\d+\.dev\d+\+g[0-9a-f]{7,40}(?:\.cu\d+)?$")
+# A development build is pinned by its exact version string, such as 0.1.dev20073+g8e685d198
+# or 0.34.1rc1.dev353+g94e09ea83: a base version, an optional release candidate, a commit
+# count, and the abbreviated commit it was built from. Other forms are refused until a
+# recipe needs one.
+DEVELOPMENT_BUILD_PATTERN = re.compile(r"^\d+\.\d+(?:\.\d+(?:rc\d+)?)?\.dev\d+\+g[0-9a-f]{7,40}$")
 ARTIFACT_PATH_SEGMENT_PATTERN = re.compile(r"^[A-Za-z0-9_](?:[A-Za-z0-9._+-]*[A-Za-z0-9_])?$")
 # Recipes live at recipes/<model_release_slug>/<hardware>/<profile_id>.yaml.
 # libyaml's loader parses the recipes about four times faster; the pure-Python one is the fallback.
@@ -44,7 +45,7 @@ RECIPES_README = "README.md"
 # source checkout has no copy, so it reads the folder at the repository root.
 _PACKAGED_RECIPES_ROOT = PACKAGE_DATA_ROOT / "recipes"
 BUNDLED_RECIPES_ROOT = _PACKAGED_RECIPES_ROOT if _PACKAGED_RECIPES_ROOT.is_dir() else PACKAGE_ROOT.parent / "recipes"
-BUNDLED_RECIPES_DIGEST = "sha256:b164df232f6784e5d2c62939b7d20fb19391296a94119906ffd18a87a520f257"
+BUNDLED_RECIPES_DIGEST = "sha256:6395daba16392f058e646677c3cbce47d17ae0cb911432206621a4616e282731"
 
 type ToolCallParser = Literal["gemma4", "glm45", "gpt-oss", "inkling", "lfm2", "qwen3_coder", "qwen3_xml"]
 type ReasoningParser = Literal["gemma4", "gpt-oss", "inkling", "nemotron_v3", "qwen3"]
