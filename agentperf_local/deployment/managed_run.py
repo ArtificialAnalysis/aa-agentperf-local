@@ -468,7 +468,7 @@ async def run_managed_replay(inputs: ManagedRunInputs, observer: ManagedRunObser
     """
     recipe = inputs.candidate.deployment
     if recipe is not None:
-        # A runtime the recipe refuses is named before a download that can take an hour.
+        # Refuse an unsupported runtime before the model download, which can be long.
         await asyncio.to_thread(require_installed_runtime, recipe, inputs.framework)
     observer.on_activity(
         RunActivity(

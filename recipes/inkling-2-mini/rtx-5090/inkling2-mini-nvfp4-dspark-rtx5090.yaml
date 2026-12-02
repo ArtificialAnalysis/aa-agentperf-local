@@ -26,9 +26,9 @@ deployment:
   frameworks:
   - llama-cpp
   memory:
-    # The 12 middle layers run three passes, and each pass keeps its own cache, so
-    # these count layer passes: 8 of the 48 are full attention, 40 are 1024-token windows,
-    # each holding its window plus one 512-token ubatch.
+    # Inkling 2 Mini has 24 layers; layers 6-17 run three passes, each with its own
+    # cache, so these count 48 layer passes. 8 are full attention, and 40 keep a
+    # 1024-token window plus one 512-token ubatch (1536 tokens).
     full_attention_layers: 8
     full_kv_heads: 8
     full_kv_head_dimension: 128
@@ -56,5 +56,5 @@ deployment:
     draft_backend_sampling: false
     flash_attention: true
     disable_fit: true
-    # b12828 fixes the Inkling 2 graph (#33186); DSpark drafting arrived in b12720.
+    # b12828 fixes the Inkling 2 graph (llama.cpp PR #33186); DSpark drafting arrived in b12720.
     minimum_build: 12828

@@ -423,7 +423,7 @@ def require_installed_runtime(
     *,
     command_finder: CommandFinder = find_executable,
 ) -> InstalledRuntime:
-    """Return the installed runtime, or refuse one that is missing or that this recipe refuses."""
+    """Return the installed runtime. Raise when it is missing or the recipe does not support it."""
     executable = resolve_framework_executable(framework, command_finder=command_finder)
     if executable is None:
         raise ValueError(installation_hint(framework))

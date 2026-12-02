@@ -54,10 +54,11 @@ deployment:
   frameworks:
   - vllm
   memory:
-    # The 12 middle layers run three passes, and each pass keeps its own cache, so these
-    # count layer passes: 8 of the 48 are full attention, 40 keep a 1024-token window in
-    # 128-token blocks (1152 tokens). The DSpark draft keeps one full and two windowed
-    # layers in BF16, which count twice at this FP8 width: 8 + 2 full, 40 + 4 windowed.
+    # Inkling 2 Mini has 24 layers; layers 6-17 run three passes, each with its own
+    # cache, so these count 48 layer passes. 8 are full attention, and 40 keep a
+    # 1024-token window plus one 128-token block (1152 tokens). The DSpark draft keeps
+    # one full and two windowed layers in BF16, which count twice at this FP8 width:
+    # 8 + 2 full, 40 + 4 windowed.
     full_attention_layers: 10
     full_kv_heads: 8
     full_kv_head_dimension: 128
@@ -70,14 +71,14 @@ deployment:
     recurrent_state_slots: 1
     constant_state_bytes: 25165824
     # vLLM takes its --gpu-memory-utilization share of the GB10 whatever the model needs,
-    # so the floor is that share, 100 GiB, as in the other DGX Spark vLLM recipes. The
+    # so the floor is that share, 100 GiB, as in most other DGX Spark vLLM recipes. The
     # measured need is far lower: weights load 0.18 GiB over the files, non-torch memory
     # 1.67 GiB, transient activations 2.28 GiB, and CUDA graphs 0.34 GiB.
     runtime_overhead_bytes: 85711443379
   # No vLLM release serves Inkling 2 yet. This is the build in vLLM's published image
-  # vllm/vllm-openai:inkling-2-mini (index digest sha256:c2dc759f5984f69c1e2418c6af7c26eb
-  # 756f5ed2a8934c768ae1253645d1449e); its commit is not on GitHub, so its runs cannot
-  # be submitted until a release.
+  # vllm/vllm-openai:inkling-2-mini, index digest:
+  # sha256:c2dc759f5984f69c1e2418c6af7c26eb756f5ed2a8934c768ae1253645d1449e
+  # Its commit is not on GitHub, so its runs cannot be submitted until a release.
   runtime_versions:
     vllm: 0.1.dev25855+g7cb5dae22.cu130
   vllm:

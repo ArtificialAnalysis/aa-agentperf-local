@@ -26,9 +26,9 @@ deployment:
   frameworks:
   - llama-cpp
   memory:
-    # The 12 middle layers run three passes, and each pass keeps its own cache, so
-    # these count layer passes: 8 of the 48 are full attention, 40 are 1024-token windows,
-    # each holding its window plus one 512-token ubatch.
+    # Inkling 2 Mini has 24 layers; layers 6-17 run three passes, each with its own
+    # cache, so these count 48 layer passes. 8 are full attention, and 40 keep a
+    # 1024-token window plus one 512-token ubatch (1536 tokens).
     full_attention_layers: 8
     full_kv_heads: 8
     full_kv_head_dimension: 128
@@ -42,10 +42,10 @@ deployment:
     # draft position plus one): 21.94 MiB in the log, counted here as one constant.
     constant_state_bytes: 23068672
     # Without flash attention the Metal compute buffer holds the attention scores
-    # (9.6 GiB). Add the CPU compute buffer (265 MiB), the draft's KV cache (270 MiB),
-    # compute (863 MiB) and layer inputs (72 MiB), and 4 context checkpoints of up to
-    # 276 MiB. The score buffer and the draft cache grow with context, so a reduced
-    # context is priced high.
+    # (9.6 GiB). Add the CPU compute buffer (265 MiB), the draft's KV cache (270 MiB)
+    # and compute buffer (863 MiB), layer inputs (72 MiB), and 4 context checkpoints of
+    # up to 276 MiB. The score buffer and the draft's KV cache grow with context, so at a
+    # reduced context this floor is too high.
     runtime_overhead_bytes: 13006673019
   model_filename: Inkling-2-Mini-NVFP4.gguf
   llama_cpp:
@@ -58,13 +58,12 @@ deployment:
     backend: metal
     load_mode: mmap
     # Metal has no flash-attention kernel for Inkling 2's relative-position bias, so
-    # with it on, every attention pass runs on the CPU: 36 tokens/s decode with it off,
-    # 23 with it on.
+    # with it on, every attention pass runs on the CPU (98 graph splits). aa-mini
+    # end-to-end: 30 tokens/s with it off, 11.5 with it on.
     flash_attention: false
     disable_fit: true
     # The host prompt cache and each context checkpoint take unified memory.
     cache_ram_mib: 0
     context_checkpoints: 4
-    # b12828 fixes the Inkling 2 graph (#33186); DSpark drafting arrived in b12720.
-    # Homebrew's llama.cpp 1.1.0 is b12774, too old; use a b12828+ release archive.
+    # b12828 fixes the Inkling 2 graph (llama.cpp PR #33186); DSpark drafting arrived in b12720.
     minimum_build: 12828
