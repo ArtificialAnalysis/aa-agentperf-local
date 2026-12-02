@@ -68,6 +68,7 @@ OLLAMA_IDENTITY_TIMEOUT_SECONDS = 5.0
 OPENAI_COMPATIBLE_PATH_SUFFIX = "/v1"
 # Splash lists its models as owned by "splash" and reports the granted context on its status endpoint.
 SPLASH_MODEL_OWNER = "splash"
+OMLX_MODEL_OWNER = "omlx"
 SPLASH_STATUS_PATH = "/status"
 OLLAMA_VERSION_PATH = "/api/version"
 OLLAMA_TAGS_PATH = "/api/tags"
@@ -165,8 +166,13 @@ def _splash_status_context_tokens(client: httpx.Client, base_url: str) -> int | 
 
 
 def listed_framework(raw_model: JsonObject) -> DeploymentFramework | None:
-    """Return the framework one model entry names. Only Splash names itself, through owned_by."""
-    return "splash" if raw_model.get("owned_by") == SPLASH_MODEL_OWNER else None
+    """Return the framework one model entry names. Only Splash and oMLX name themselves, through owned_by."""
+    owner = raw_model.get("owned_by")
+    if owner == SPLASH_MODEL_OWNER:
+        return "splash"
+    if owner == OMLX_MODEL_OWNER:
+        return "omlx"
+    return None
 
 
 def reported_context_tokens(client: httpx.Client, base_url: str, raw_model: JsonObject) -> int | None:

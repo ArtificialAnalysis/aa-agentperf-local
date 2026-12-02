@@ -50,6 +50,7 @@ from agentperf_local.deployment.endpoint_probes import probe_served_context_toke
 from agentperf_local.deployment.frameworks import (
     CommandFinder,
     FrameworkIdentity,
+    first_chunk_carries_first_token,
     framework_offers,
 )
 from agentperf_local.deployment.managed import (
@@ -361,6 +362,23 @@ def test_offers_only_compatible_frameworks_for_the_detected_gpu(
     assert tuple(offer.framework for offer in offers) == expected
     assert all(offer.installed for offer in offers)
     assert all(offer.memory_fit is True for offer in offers)
+
+
+@pytest.mark.parametrize(
+    ("framework", "expected"),
+    (
+        pytest.param("llama-cpp", True, id="llama-cpp"),
+        pytest.param("vllm", True, id="vllm"),
+        pytest.param("sglang", True, id="sglang"),
+        pytest.param("splash", False, id="splash"),
+        pytest.param("omlx", False, id="omlx"),
+        pytest.param(None, True, id="unknown"),
+    ),
+)
+def test_servers_that_send_chunks_before_prefill_ends_do_not_mark_the_first_token_with_the_first_chunk(
+    framework: DeploymentFramework | None, expected: bool
+) -> None:
+    assert first_chunk_carries_first_token(framework) is expected
 
 
 def test_offers_reject_a_gpu_family_absent_from_the_model_recipe() -> None:

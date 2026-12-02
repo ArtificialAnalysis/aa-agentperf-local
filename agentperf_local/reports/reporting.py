@@ -658,7 +658,7 @@ def run_output_tokens_per_second(result: RunResult) -> float | None:
     """Return decode throughput across turns that streamed no tool calls.
 
     Servers may hold tool-call output while their parser runs. Where the window starts
-    at the first visible output (Splash), that hold could start it late, so tool-call
+    at the first visible output (Splash, oMLX), that hold could start it late, so tool-call
     turns stay out for every server.
     """
     windows: list[tuple[int, float]] = []

@@ -112,9 +112,13 @@ def first_chunk_carries_first_token(framework: DeploymentFramework | None) -> bo
     vLLM, SGLang, and llama.cpp do, and an unknown server is treated like them.
     Splash 1.2.1 does not. It sends its role chunk when it admits a request, before
     prefill (server/backend.py:705-713, server/server.py:1389-1404), and empty
-    keepalive chunks while prefill runs.
+    keepalive chunks while prefill runs. oMLX 0.8.4 does not either. It sends a
+    keepalive chunk with an empty assistant delta when the stream opens
+    (omlx/server.py:3139-3144), then its own role chunk before it reads the first
+    engine output (omlx/server.py:6767-6777). Turning the keepalive off leaves the
+    role chunk, so no server flag makes the first chunk carry the first token.
     """
-    return framework != "splash"
+    return framework not in ("splash", "omlx")
 
 
 def framework_supported(framework: DeploymentFramework, platform: AcceleratorPlatform) -> bool:
