@@ -158,11 +158,12 @@ async def test_context_probe_reports_the_served_length_or_why_it_holds_none(
     ("owned_by", "expected_framework"),
     (
         pytest.param("splash", "splash", id="splash"),
+        pytest.param("omlx", "omlx", id="omlx"),
         pytest.param("vllm", None, id="other"),
         pytest.param(None, None, id="unnamed"),
     ),
 )
-async def test_context_probe_names_splash_from_its_model_listing(
+async def test_context_probe_names_a_self_naming_server_from_its_model_listing(
     owned_by: str | None, expected_framework: str | None
 ) -> None:
     async with LocalSseServer(

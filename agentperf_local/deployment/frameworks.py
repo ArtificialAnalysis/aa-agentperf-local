@@ -34,6 +34,7 @@ from agentperf_local.deployment.context_policy import (
     memory_fits,
     resolve_context_tokens,
 )
+from agentperf_local.metrics.response import FirstTokenMark
 from agentperf_local.provenance.hardware import (
     AcceleratorPlatform,
     HardwareSnapshot,
@@ -106,15 +107,27 @@ class FrameworkIdentity(BaseModel, frozen=True):
     fingerprint: str
 
 
-def first_chunk_carries_first_token(framework: DeploymentFramework | None) -> bool:
-    """Return whether the server sends its first stream chunk with the first token.
+def first_token_mark(framework: DeploymentFramework | None) -> FirstTokenMark:
+    """Return which stream chunk carries the server's first token.
 
-    vLLM, SGLang, and llama.cpp do, and an unknown server is treated like them.
-    Splash 1.2.1 does not. It sends its role chunk when it admits a request, before
-    prefill (server/backend.py:705-713, server/server.py:1389-1404), and empty
-    keepalive chunks while prefill runs.
+    vLLM, SGLang, and llama.cpp send their first chunk with the first token, and an
+    unknown server is treated like them. Splash 1.2.1 does not. It sends its role
+    chunk when it admits a request, before prefill (server/backend.py:705-713,
+    server/server.py:1389-1404), and empty keepalive chunks while prefill runs. So its
+    first token is its first visible output.
+
+    oMLX 0.8.4 sends early chunks too: a keepalive chunk when the stream opens
+    (omlx/server.py:3139-3144), then a role chunk before it reads the first engine
+    output (omlx/server.py:6767-6777). Its visible output is no better a mark. It holds
+    a tool call until the call is complete, and some turns show no output at all. With
+    return_progress it sends a prompt_progress chunk that reports the whole prompt
+    right before the first engine output (omlx/server.py:2993-3045), on every turn.
     """
-    return framework != "splash"
+    if framework == "omlx":
+        return "prompt_progress"
+    if framework == "splash":
+        return "visible_output"
+    return "first_chunk"
 
 
 def framework_supported(framework: DeploymentFramework, platform: AcceleratorPlatform) -> bool:

@@ -23,6 +23,9 @@ class CompletionRequest(BaseModel, frozen=True):
     # output length is the request's choice rather than the model's. Honored by
     # llama.cpp, SGLang, and vLLM on the chat completions endpoint.
     ignore_eos: bool = False
+    # Ask the server for prompt_progress chunks while it processes the prompt. The one
+    # that reports the whole prompt arrives with the first token. Honored by oMLX.
+    return_progress: bool = False
     extra_headers: tuple[tuple[str, str], ...] = ()
     extra_body: tuple[tuple[str, JsonValue], ...] = ()
 
@@ -54,6 +57,8 @@ class CompletionRequest(BaseModel, frozen=True):
             body["top_p"] = self.top_p
         if self.ignore_eos:
             body["ignore_eos"] = True
+        if self.return_progress:
+            body["return_progress"] = True
         for key, value in self.extra_body:
             body[key] = value
         return body
