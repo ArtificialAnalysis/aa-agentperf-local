@@ -1,5 +1,7 @@
 """Reconstruct response channels from decoded stream events."""
 
+from typing import Literal
+
 import orjson
 from pydantic import BaseModel
 
@@ -7,6 +9,10 @@ from agentperf_local.common.json_types import JsonObject, JsonValue, json_object
 from agentperf_local.metrics.decode import StreamChunk
 
 INVALID_TOOL_CALL_INDEX = -1
+
+# Which chunk of a stream carries the first token: the first chunk with a choice, the
+# first chunk with visible output, or the chunk that reports the prompt fully processed.
+type FirstTokenMark = Literal["first_chunk", "visible_output", "prompt_progress"]
 
 
 class ToolCall(BaseModel, frozen=True):
@@ -192,19 +198,42 @@ def _has_choice(chunk: StreamChunk) -> bool:
     return _first_choice(chunk.data) is not None
 
 
+def _ends_prompt_progress(chunk: StreamChunk) -> bool:
+    progress = json_object_or_none(chunk.data.get("prompt_progress"))
+    if progress is None:
+        return False
+    total = progress.get("total")
+    processed = progress.get("processed")
+    return isinstance(total, int) and isinstance(processed, int) and processed >= total
+
+
+def _first_token_index(chunks: tuple[StreamChunk, ...], first_token_mark: FirstTokenMark) -> int | None:
+    if first_token_mark == "first_chunk":
+        return next((index for index, chunk in enumerate(chunks) if _has_choice(chunk)), None)
+    if first_token_mark == "prompt_progress":
+        # Progress chunks all come before the first output, so the last one that reports
+        # the whole prompt is the one sent with it. A stream without one falls back to
+        # visible output, which is late on a held turn but never early.
+        for index in range(len(chunks) - 1, -1, -1):
+            if _ends_prompt_progress(chunks[index]):
+                return index
+    return next((index for index, chunk in enumerate(chunks) if _has_visible_output(chunk)), None)
+
+
 def token_timestamp_range(
-    chunks: tuple[StreamChunk, ...], *, first_chunk_is_first_token: bool
+    chunks: tuple[StreamChunk, ...], *, first_token_mark: FirstTokenMark
 ) -> tuple[float | None, float | None]:
     """Return when the first token arrived, and when the last token arrived if a later chunk carried it.
 
-    The first token arrives with the first chunk that carries a choice, or with the
-    first visible output when the server sends chunks before its first token. The
-    last token arrives with the last chunk that carries a choice; the usage-only chunk
-    does not count. Visible output cannot mark the last token: special tokens and parsed
-    markup reach the client as no text, but the server still counts them.
+    The first token arrives with the chunk the mark names. That is the first chunk that
+    carries a choice, or the first visible output when the server sends chunks before
+    its first token, or the chunk that reports the prompt fully processed when the
+    server sends one. The last token arrives with the last chunk that carries a choice;
+    the usage-only chunk does not count. Visible output cannot mark the last token:
+    special tokens and parsed markup reach the client as no text, but the server still
+    counts them.
     """
-    is_first_token = _has_choice if first_chunk_is_first_token else _has_visible_output
-    first_index = next((index for index, chunk in enumerate(chunks) if is_first_token(chunk)), None)
+    first_index = _first_token_index(chunks, first_token_mark)
     if first_index is None:
         return None, None
     last = next(

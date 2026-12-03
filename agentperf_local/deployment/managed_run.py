@@ -30,7 +30,7 @@ from agentperf_local.deployment.endpoint_probes import (
     probe_ignore_eos,
     require_measurable_exact_policy,
 )
-from agentperf_local.deployment.frameworks import first_chunk_carries_first_token, require_installed_runtime
+from agentperf_local.deployment.frameworks import first_token_mark, require_installed_runtime
 from agentperf_local.deployment.managed import (
     DEPLOYMENT_LOG_FILENAME,
     DEPLOYMENT_RECORD_FILENAME,
@@ -197,7 +197,7 @@ def _managed_run_config(
         request_timeout_seconds=request_timeout_seconds,
         output_token_policy=output_token_policy,
         tool_choice=tool_choice,
-        first_chunk_is_first_token=first_chunk_carries_first_token(plan.framework),
+        first_token_mark=first_token_mark(plan.framework),
     )
 
 

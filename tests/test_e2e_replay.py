@@ -33,6 +33,7 @@ SSE_EVENTS = (
 )
 EVENT_DELAY_SECONDS = 0.005
 RUN_ID = "8f5b2f2e-4c3a-4d6e-9b1a-2c3d4e5f6a7b"
+MODEL = "local-model"
 
 
 async def test_eight_task_manifest_replays_once_and_writes_every_report(tmp_path: Path) -> None:
@@ -135,3 +136,43 @@ async def test_cli_progress_keeps_frames_on_stderr_and_final_json_on_stdout(
     assert API_KEY not in captured.out
     assert API_KEY not in captured.err
     assert "prompt 0" not in captured.err
+
+
+@pytest.mark.parametrize(
+    ("owned_by", "asks_progress"),
+    (
+        pytest.param("omlx", True, id="omlx"),
+        pytest.param(None, False, id="unnamed"),
+    ),
+)
+async def test_cli_asks_a_server_listed_as_omlx_for_prompt_progress(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], owned_by: str | None, asks_progress: bool
+) -> None:
+    manifest_path = write_replay_workload(tmp_path / "workload", name=WORKLOAD_NAME, task_count=TASK_COUNT)
+
+    async with LocalSseServer(
+        SSE_EVENTS, models=(MODEL,), served_context_tokens=BENCHMARK_CONTEXT_TOKENS, owned_by=owned_by
+    ) as server:
+        status = await asyncio.to_thread(
+            main,
+            [
+                "run",
+                str(manifest_path),
+                "--base-url",
+                server.base_url,
+                "--model",
+                MODEL,
+                "--output-dir",
+                str(tmp_path / "results"),
+                "--client",
+                "python",
+                "--no-cache-isolation",
+                "--output-token-policy",
+                "recorded",
+            ],
+        )
+
+    assert status == 0, capsys.readouterr().err
+    replay_bodies = [request.body_json for request in server.requests if request.method == "POST"]
+    assert len(replay_bodies) == TASK_COUNT
+    assert all(body is not None and (body.get("return_progress") is True) is asks_progress for body in replay_bodies)

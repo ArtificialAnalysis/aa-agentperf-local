@@ -390,8 +390,8 @@ def normalize_output_length(
             _warning(observed_output_tokens, target_output_tokens),
         )
     if generation_ms is None or generation_ms <= 0.0 or observed_output_tokens < MIN_MEASURABLE_OUTPUT_TOKENS:
-        # A turn read in one network read, one that sent a single chunk, or a Splash
-        # turn with no visible output has no decode window. Normalizing it would divide
+        # A turn read in one network read, one that sent a single chunk, or a turn
+        # with no first-token chunk has no decode window. Normalizing it would divide
         # a real end-to-end latency by a zero-length window, so it carries a warning.
         return _unnormalized(
             observed_output_tokens,
@@ -658,7 +658,7 @@ def run_output_tokens_per_second(result: RunResult) -> float | None:
     """Return decode throughput across turns that streamed no tool calls.
 
     Servers may hold tool-call output while their parser runs. Where the window starts
-    at the first visible output (Splash, oMLX), that hold could start it late, so tool-call
+    at the first visible output (Splash), that hold could start it late, so tool-call
     turns stay out for every server.
     """
     windows: list[tuple[int, float]] = []

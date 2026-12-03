@@ -442,6 +442,7 @@ def _request(
         temperature=sampling.temperature,
         top_p=sampling.top_p,
         ignore_eos=config.output_token_policy == "exact",
+        return_progress=config.first_token_mark == "prompt_progress",
         extra_body=sampling.extra_body,
     )
 
@@ -685,7 +686,7 @@ async def _run_turn(
                 started_at=started_at,
                 ended_at=ended_at,
                 token_counter=token_counter,
-                first_chunk_is_first_token=config.first_chunk_is_first_token,
+                first_token_mark=config.first_token_mark,
             )
         except Exception as measurement_error:
             error = f"{type(measurement_error).__name__}: {measurement_error}"

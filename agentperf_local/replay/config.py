@@ -21,6 +21,7 @@ from agentperf_local.client.backends import CLIENT_BACKENDS, ClientBackend
 from agentperf_local.client.endpoint import normalize_base_url, url_is_cleartext_remote
 from agentperf_local.client.request import DEFAULT_MAX_OUTPUT_TOKENS
 from agentperf_local.common.json_types import JsonValue
+from agentperf_local.metrics.response import FirstTokenMark
 from agentperf_local.tools.docker import docker_executable_from_env
 
 STANDARD_TEMPERATURE = 0.7
@@ -112,8 +113,8 @@ class RunConfig(BaseModel, frozen=True):
     live_network: str | None = None
     live_timeout_seconds: float = DEFAULT_LIVE_TOOL_TIMEOUT_SECONDS
     live_docker_executable: str | None = None
-    # False for a server that sends chunks before its first token.
-    first_chunk_is_first_token: bool = True
+    # Not "first_chunk" for a server that sends chunks before its first token.
+    first_token_mark: FirstTokenMark = "first_chunk"
 
     @model_validator(mode="after")
     def check_invariants(self) -> Self:

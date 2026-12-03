@@ -50,7 +50,7 @@ from agentperf_local.deployment.endpoint_probes import probe_served_context_toke
 from agentperf_local.deployment.frameworks import (
     CommandFinder,
     FrameworkIdentity,
-    first_chunk_carries_first_token,
+    first_token_mark,
     framework_offers,
 )
 from agentperf_local.deployment.managed import (
@@ -64,6 +64,7 @@ from agentperf_local.deployment.managed import (
     wait_for_deployment,
 )
 from agentperf_local.deployment.model_cache import default_model_cache_root, ensure_model_artifacts
+from agentperf_local.metrics.response import FirstTokenMark
 from agentperf_local.provenance.hardware import HardwareSnapshot
 from agentperf_local.provenance.hardware_facts import AcceleratorSnapshot
 from tests.fake_executable import write_python_executable
@@ -367,14 +368,14 @@ def test_offers_only_compatible_frameworks_for_the_detected_gpu(
 @pytest.mark.parametrize(
     ("framework", "expected"),
     (
-        pytest.param("llama-cpp", True, id="llama-cpp"),
-        pytest.param("splash", False, id="splash"),
-        pytest.param("omlx", False, id="omlx"),
-        pytest.param(None, True, id="unknown"),
+        pytest.param("llama-cpp", "first_chunk", id="llama-cpp"),
+        pytest.param("splash", "visible_output", id="splash"),
+        pytest.param("omlx", "prompt_progress", id="omlx"),
+        pytest.param(None, "first_chunk", id="unknown"),
     ),
 )
-def test_first_chunk_carries_first_token_by_framework(framework: DeploymentFramework | None, expected: bool) -> None:
-    assert first_chunk_carries_first_token(framework) is expected
+def test_first_token_mark_by_framework(framework: DeploymentFramework | None, expected: FirstTokenMark) -> None:
+    assert first_token_mark(framework) == expected
 
 
 def test_offers_reject_a_gpu_family_absent_from_the_model_recipe() -> None:
