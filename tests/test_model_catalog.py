@@ -49,7 +49,7 @@ def test_loads_recipes_as_typed_records_in_path_order() -> None:
     """Expose the exact pilot intent without promoting its trust state."""
     catalog = load_model_catalog(CATALOG_PATH)
 
-    assert catalog.as_of == "2026-12-01"
+    assert catalog.as_of == "2026-12-03"
     # Recipes load in recipes/<model_release_slug>/<hardware>/ order, and "any" sorts first within a model.
     assert [(model.profile_id, model.hf_revision) for model in catalog.models] == [
         ("gemma4-12b-it-q4-0", "29d097773436b69ff9feafd636ab4cf873786537"),
@@ -65,6 +65,7 @@ def test_loads_recipes_as_typed_records_in_path_order() -> None:
         ("inkling2-mini-nvfp4-dspark-m5-pro", "0bdc580634ceac4c4d921f452777bf44228de9af"),
         ("inkling2-mini-oq4e-mtp-omlx-m5-pro", "3eea042751cd296b7266628a8342c1749242e1fe"),
         ("inkling2-mini-nvfp4-dspark-rtx5090", "0bdc580634ceac4c4d921f452777bf44228de9af"),
+        ("inkling2-mini-nvfp4-dspark-rtx-spark", "0bdc580634ceac4c4d921f452777bf44228de9af"),
         ("lfm25-24b-a2b-qad-q4-0-dgx-spark", "0912d33141f77e10705345a6732bfd83f0252fdc"),
         ("lfm25-24b-a2b-qad-q4-0-m5-pro", "0912d33141f77e10705345a6732bfd83f0252fdc"),
         ("lfm25-24b-a2b-qad-q4-0-rtx5090", "0912d33141f77e10705345a6732bfd83f0252fdc"),
