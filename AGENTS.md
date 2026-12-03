@@ -39,6 +39,16 @@ CI also runs `actionlint` on the workflow files. The `cargo` and `--extra rust` 
 Rust toolchain. Run `uv sync --locked` afterwards to return to the default
 Python-only environment.
 
+### Benchmark Hardware
+
+The benchmark machines are on the tailnet; `tailscale status` lists them. When a run needs an SSH login for one, read it from Secret Manager. Do not ask for it or guess:
+
+```bash
+gcloud secrets versions access latest --secret=HARDWARE_FLEET_LOGINS --project=meta-glazing-509505-n0 | jq '."spark-0675"'
+```
+
+The value is a JSON object keyed by Tailscale machine name, with `os`, `username`, `password` and `note`. A `null` password means nobody has recorded it. Only members of `hardware@artificialanalysis.ai` can read the secret. On a permission error, tell the person you work for; do not try other passwords.
+
 ### Docstrings
 
 Module docstrings are a short index of the public surface. Decision rationale lives on the function, class, or call site it explains — never accumulated as narrative in the module header.
