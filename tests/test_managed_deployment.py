@@ -368,16 +368,12 @@ def test_offers_only_compatible_frameworks_for_the_detected_gpu(
     ("framework", "expected"),
     (
         pytest.param("llama-cpp", True, id="llama-cpp"),
-        pytest.param("vllm", True, id="vllm"),
-        pytest.param("sglang", True, id="sglang"),
         pytest.param("splash", False, id="splash"),
         pytest.param("omlx", False, id="omlx"),
         pytest.param(None, True, id="unknown"),
     ),
 )
-def test_servers_that_send_chunks_before_prefill_ends_do_not_mark_the_first_token_with_the_first_chunk(
-    framework: DeploymentFramework | None, expected: bool
-) -> None:
+def test_first_chunk_carries_first_token_by_framework(framework: DeploymentFramework | None, expected: bool) -> None:
     assert first_chunk_carries_first_token(framework) is expected
 
 

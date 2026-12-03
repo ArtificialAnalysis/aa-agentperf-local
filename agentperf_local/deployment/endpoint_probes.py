@@ -68,8 +68,9 @@ OLLAMA_IDENTITY_TIMEOUT_SECONDS = 5.0
 OPENAI_COMPATIBLE_PATH_SUFFIX = "/v1"
 # Splash lists its models as owned by "splash" and reports the granted context on its status endpoint.
 SPLASH_MODEL_OWNER = "splash"
-OMLX_MODEL_OWNER = "omlx"
 SPLASH_STATUS_PATH = "/status"
+# oMLX lists its models as owned by "omlx" (omlx/server.py:3896).
+OMLX_MODEL_OWNER = "omlx"
 OLLAMA_VERSION_PATH = "/api/version"
 OLLAMA_TAGS_PATH = "/api/tags"
 # The CLI prints this and the TUI shows it, so both say the same thing about Ollama.
