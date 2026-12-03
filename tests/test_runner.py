@@ -376,7 +376,18 @@ async def test_exact_policy_asks_for_each_recorded_length_with_eos_ignored(tmp_p
     assert EXACT_CONFIG.output_token_policy == "exact"
     assert [request.max_tokens for request in client.requests] == [5, 6, 7]
     assert all(request.body()["ignore_eos"] is True for request in client.requests)
+    assert [request.body()["min_tokens"] for request in client.requests] == [5, 6, 7]
     assert len(result.turns) == 3
+
+
+async def test_recorded_policy_leaves_end_of_sequence_to_the_server(tmp_path: Path) -> None:
+    """Only the exact policy forces the length; recorded caps it and lets the model stop."""
+    client = _FakeClient(response=_exact_response(7, "length"), failure_call=None)
+
+    await run_manifest(_write_replay(tmp_path), ISOLATION_OFF_CONFIG, client=client, token_counter=_FakeTokenCounter())
+
+    assert all("ignore_eos" not in request.body() for request in client.requests)
+    assert all("min_tokens" not in request.body() for request in client.requests)
 
 
 @pytest.mark.parametrize(
