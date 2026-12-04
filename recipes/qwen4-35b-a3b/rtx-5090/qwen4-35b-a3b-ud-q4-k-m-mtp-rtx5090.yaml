@@ -1,0 +1,57 @@
+profile_id: qwen4-35b-a3b-ud-q4-k-m-mtp-rtx5090
+as_of: '2026-12-04'
+model_name: Qwen4 35B A3B
+quantization: UD-Q4_K_M
+model_release_slug: qwen4-35b-a3b
+# NVIDIA's local-ai-inference-recipes had no Qwen4 recipe at v0.69, so this is our own
+# day-zero recipe. The launch settings follow this device's Qwen3.6 35B A3B recipe.
+hf_repository: unsloth/Qwen4-35B-A3B-GGUF
+hf_revision: baa46a43ed24a6d0a8f058087cab2cae7f4e84cd
+devices:
+- nvidia-cuda
+tool_call_parser: qwen3_coder
+reasoning_parser: qwen3
+thinking_policy: enabled
+# Every unsloth Qwen4 quant carries the MTP head, so there is no separate draft file.
+speculation_policy: enabled-mtp-self-draft
+deployment:
+  artifact_kind: gguf-file-set
+  artifacts:
+  - filename: UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf
+    sha256: e726deb276e49404c7f4c9f9b095755f658504fc7a2debd81c23f50be45f7d76
+    size_bytes: 23664328800
+  - filename: UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf
+    sha256: 419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4
+    size_bytes: 11520258240
+  context_tokens: 65536
+  frameworks:
+  - llama-cpp
+  memory:
+    # The 10 Qwen Sparse Attention layers keep 2 KV heads of 256, the same cache shape
+    # as Qwen3.6 35B A3B. The state and overhead numbers are carried over from that
+    # model's recipe and are not yet measured on Qwen4.
+    full_attention_layers: 10
+    full_kv_heads: 2
+    full_kv_head_dimension: 256
+    sliding_attention_layers: 0
+    sliding_kv_heads: 0
+    sliding_kv_head_dimension: 0
+    sliding_cached_tokens: 0
+    kv_bytes_per_scalar: 2
+    recurrent_state_slots: 1
+    constant_state_bytes: 197591040
+    runtime_overhead_bytes: 2145461984
+    # The second file holds only the per-layer n-gram table, which lazy mode reads from disk.
+    lazy_read_bytes: 11520258240
+  model_filename: UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf
+  llama_cpp:
+    batch_size: 2048
+    ubatch_size: 2048
+    speculative_tokens: 2
+    target_backend_sampling: true
+    draft_backend_sampling: false
+    lazy_mode: 'on'
+    flash_attention: false
+    disable_fit: false
+    # b12969 is the first build with Qwen4 support (llama.cpp PR #33626).
+    minimum_build: 12969
