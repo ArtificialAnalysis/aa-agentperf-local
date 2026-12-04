@@ -107,6 +107,7 @@ def test_loads_recipes_as_typed_records_in_path_order() -> None:
         ("qwen38-27b-ud-q4-k-m-dflash-rtx-spark", "4ca720788d1e01f1bff70c033e0d0028fd02e502"),
         ("qwen38-27b-q4-k-m-mtp-strix-halo", "f1bfb127c64f7072bdd2cad55f258b9c8b2910fe"),
         ("qwen4-35b-a3b-ud-q4-k-m-mtp-dgx-spark", "baa46a43ed24a6d0a8f058087cab2cae7f4e84cd"),
+        ("qwen4-35b-a3b-q4-k-m-mtp-m5-pro", "06c1bf24df22f0045948928730f4ac8169a81f30"),
         ("qwen4-35b-a3b-ud-q4-k-m-mtp-m5-pro", "baa46a43ed24a6d0a8f058087cab2cae7f4e84cd"),
         ("qwen4-35b-a3b-ud-q4-k-m-mtp-rtx5090", "baa46a43ed24a6d0a8f058087cab2cae7f4e84cd"),
         ("qwen4-35b-a3b-ud-q4-k-m-mtp-rtx-spark", "baa46a43ed24a6d0a8f058087cab2cae7f4e84cd"),
