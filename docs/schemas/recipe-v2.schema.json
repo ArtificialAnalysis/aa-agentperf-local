@@ -146,6 +146,7 @@
         "lazy_mode": {
           "enum": [
             null,
+            "on",
             "on-direct"
           ]
         },

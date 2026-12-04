@@ -45,7 +45,7 @@ RECIPES_README = "README.md"
 # source checkout has no copy, so it reads the folder at the repository root.
 _PACKAGED_RECIPES_ROOT = PACKAGE_DATA_ROOT / "recipes"
 BUNDLED_RECIPES_ROOT = _PACKAGED_RECIPES_ROOT if _PACKAGED_RECIPES_ROOT.is_dir() else PACKAGE_ROOT.parent / "recipes"
-BUNDLED_RECIPES_DIGEST = "sha256:104302ee399547e59a36ff0181ee9768b080a03493ecb96d0aa602d20ae32bc2"
+BUNDLED_RECIPES_DIGEST = "sha256:e9b8da94e60ae2c8a529d4c3a3fbfc31c7a61c0527bf09a0d4daa894991fb85b"
 
 type ToolCallParser = Literal["gemma4", "glm45", "gpt-oss", "inkling", "lfm2", "qwen3_coder", "qwen3_xml"]
 type ReasoningParser = Literal["gemma4", "gpt-oss", "inkling", "nemotron_v3", "qwen3"]
@@ -67,12 +67,13 @@ type LlamaCppBackend = Literal["rocm", "vulkan", "metal"]
 type LlamaCppLoadMode = Literal["none", "mmap"]
 # The GGUF tensor types convert_hf_to_gguf.py writes that a draft recipe may ask for.
 type LlamaCppConversionType = Literal["bf16", "f16", "q8_0"]
-# How llama.cpp serves tensors it reads on demand. "on-direct" serves the rows of a
+# How llama.cpp serves tensors it reads on demand. Both modes serve the rows of a
 # per-layer-embedding table with explicit reads from disk, so the table is never resident.
-type LlamaCppLazyMode = Literal["on-direct"]
+# The pwilkin strix-halo fork calls this mode "on-direct"; ggml-org/llama.cpp#29030 calls it "on".
+type LlamaCppLazyMode = Literal["on", "on-direct"]
 LLAMA_CPP_BACKENDS: tuple[LlamaCppBackend, ...] = ("rocm", "vulkan", "metal")
 LLAMA_CPP_LOAD_MODES: tuple[LlamaCppLoadMode, ...] = ("none", "mmap")
-LLAMA_CPP_LAZY_MODES: tuple[LlamaCppLazyMode, ...] = ("on-direct",)
+LLAMA_CPP_LAZY_MODES: tuple[LlamaCppLazyMode, ...] = ("on", "on-direct")
 # Which fused-expert kernel serves a mixture-of-experts recipe. SGLang picks one from
 # the device when this is unset, and its choice is not always implemented for the
 # recipe's quantization, so a recipe that needs a particular kernel names it.
@@ -309,7 +310,7 @@ class LlamaCppLaunch(BaseModel, frozen=True):
         if self.load_mode is not None and self.load_mode not in LLAMA_CPP_LOAD_MODES:
             raise ValueError("llama.cpp load_mode must be none or mmap")
         if self.lazy_mode is not None and self.lazy_mode not in LLAMA_CPP_LAZY_MODES:
-            raise ValueError("llama.cpp lazy_mode must be on-direct")
+            raise ValueError("llama.cpp lazy_mode must be on or on-direct")
         if self.cache_ram_mib is not None and self.cache_ram_mib < 0:
             raise ValueError("llama.cpp cache_ram_mib must be non-negative")
         if self.draft_model_filename is not None and self.draft_conversion is not None:
