@@ -516,7 +516,8 @@
             "inkling",
             "lfm2",
             "qwen3_coder",
-            "qwen3_xml"
+            "qwen3_xml",
+            "qwen4"
           ]
         },
         "reasoning_parser": {
@@ -525,7 +526,8 @@
             "gpt-oss",
             "inkling",
             "nemotron_v3",
-            "qwen3"
+            "qwen3",
+            "qwen4"
           ]
         },
         "thinking_policy": {

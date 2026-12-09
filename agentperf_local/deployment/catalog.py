@@ -45,10 +45,10 @@ RECIPES_README = "README.md"
 # source checkout has no copy, so it reads the folder at the repository root.
 _PACKAGED_RECIPES_ROOT = PACKAGE_DATA_ROOT / "recipes"
 BUNDLED_RECIPES_ROOT = _PACKAGED_RECIPES_ROOT if _PACKAGED_RECIPES_ROOT.is_dir() else PACKAGE_ROOT.parent / "recipes"
-BUNDLED_RECIPES_DIGEST = "sha256:104302ee399547e59a36ff0181ee9768b080a03493ecb96d0aa602d20ae32bc2"
+BUNDLED_RECIPES_DIGEST = "sha256:079037f0b781dec403accaab0d85948eb1bfda7ebd4c6463040056ea31288b1c"
 
-type ToolCallParser = Literal["gemma4", "glm45", "gpt-oss", "inkling", "lfm2", "qwen3_coder", "qwen3_xml"]
-type ReasoningParser = Literal["gemma4", "gpt-oss", "inkling", "nemotron_v3", "qwen3"]
+type ToolCallParser = Literal["gemma4", "glm45", "gpt-oss", "inkling", "lfm2", "qwen3_coder", "qwen3_xml", "qwen4"]
+type ReasoningParser = Literal["gemma4", "gpt-oss", "inkling", "nemotron_v3", "qwen3", "qwen4"]
 type ThinkingPolicy = Literal["disabled", "enabled", "enabled-medium-candidate"]
 type SpeculationPolicy = Literal[
     "disabled-target-only-baseline",
@@ -81,7 +81,7 @@ type MoeRunnerBackend = Literal["flashinfer_cutlass"]
 DEPLOYMENT_FRAMEWORK_ORDER: tuple[DeploymentFramework, ...] = ("llama-cpp", "sglang", "vllm", "splash", "omlx")
 DEVICE_IDS: tuple[DeviceId, ...] = ("nvidia-cuda", "amd-rocm", "apple-silicon")
 MOE_RUNNER_BACKENDS: tuple[MoeRunnerBackend, ...] = ("flashinfer_cutlass",)
-REASONING_PARSERS: tuple[ReasoningParser, ...] = ("gemma4", "gpt-oss", "inkling", "nemotron_v3", "qwen3")
+REASONING_PARSERS: tuple[ReasoningParser, ...] = ("gemma4", "gpt-oss", "inkling", "nemotron_v3", "qwen3", "qwen4")
 THINKING_POLICIES: tuple[ThinkingPolicy, ...] = ("disabled", "enabled", "enabled-medium-candidate")
 # The speculative decoding method each policy uses; the target-only baseline uses none.
 SPECULATION_METHODS: dict[SpeculationPolicy, str | None] = {
@@ -112,6 +112,7 @@ TOOL_CALL_PARSERS: tuple[ToolCallParser, ...] = (
     "lfm2",
     "qwen3_coder",
     "qwen3_xml",
+    "qwen4",
 )
 ARTIFACT_KINDS: tuple[ArtifactKind, ...] = (
     "gguf-single-file",
@@ -121,7 +122,10 @@ ARTIFACT_KINDS: tuple[ArtifactKind, ...] = (
 )
 # A weights repository is only servable when the runtime can read the model shape
 # and the tokenizer beside the tensors.
-REQUIRED_REPOSITORY_FILES: tuple[str, ...] = ("config.json", "tokenizer.json")
+REQUIRED_REPOSITORY_FILES: tuple[str, ...] = ("config.json",)
+# A weights repository ships its tokenizer in one of these files. Qwen4 ships tiktoken.model
+# and its own tokenizer code, with no tokenizer.json at the repository root.
+REPOSITORY_TOKENIZER_FILES: tuple[str, ...] = ("tokenizer.json", "tiktoken.model")
 # Splash serves a package from its target, draft, and tokenizer directories, and checks
 # every packed file against the manifest beside them.
 REQUIRED_SPLASH_PACKAGE_FILES: tuple[str, ...] = ("manifest.json", "tokenizer/tokenizer.json")
@@ -487,6 +491,8 @@ class ModelDeployment(BaseModel, frozen=True):
             missing = tuple(name for name in REQUIRED_REPOSITORY_FILES if name not in filenames)
             if missing:
                 raise ValueError(f"a weights recipe must pin {', '.join(missing)}")
+            if not any(name in filenames for name in REPOSITORY_TOKENIZER_FILES):
+                raise ValueError(f"a weights recipe must pin one of {', '.join(REPOSITORY_TOKENIZER_FILES)}")
             if not any(name.endswith(".safetensors") for name in filenames):
                 raise ValueError("a weights recipe must pin at least one safetensors file")
             if "llama-cpp" in self.frameworks or "splash" in self.frameworks:
