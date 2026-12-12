@@ -1,0 +1,490 @@
+{
+  "schema_version": "1.0.0",
+  "eval": "hle",
+  "dataset_version": "1.0.0",
+  "source_repo": "cais/hle",
+  "source_split": "test",
+  "requires_hf_auth": true,
+  "tasks": [
+    {
+      "id_aa": "6734d8dc5339f30ba329709d",
+      "rank": 0,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Math",
+      "cross_model_median_tokens": 2249.0
+    },
+    {
+      "id_aa": "66ef663370b6c01c3d20a5d5",
+      "rank": 1,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Math",
+      "cross_model_median_tokens": 661.0
+    },
+    {
+      "id_aa": "678ae26a0b0bc44cadbb173f",
+      "rank": 2,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Other",
+      "cross_model_median_tokens": 3914.0
+    },
+    {
+      "id_aa": "672aac7a78e0ab15cf86003b",
+      "rank": 3,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Other",
+      "cross_model_median_tokens": 5179.0
+    },
+    {
+      "id_aa": "670944a7da01179cfbd24ef8",
+      "rank": 4,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Humanities/Social Science",
+      "cross_model_median_tokens": 3733.0
+    },
+    {
+      "id_aa": "6713cedd6978edcd74f82863",
+      "rank": 5,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Physics",
+      "cross_model_median_tokens": 2411.0
+    },
+    {
+      "id_aa": "671ebaf92a7c16b748fd2709",
+      "rank": 6,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Humanities/Social Science",
+      "cross_model_median_tokens": 4705.0
+    },
+    {
+      "id_aa": "6701c3cb38b706939b30cb0b",
+      "rank": 7,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Biology/Medicine",
+      "cross_model_median_tokens": 3229.0
+    },
+    {
+      "id_aa": "6736562a41ab088ba14c2bc3",
+      "rank": 8,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Other",
+      "cross_model_median_tokens": 4419.0
+    },
+    {
+      "id_aa": "671ff58624e49a0a566a7894",
+      "rank": 9,
+      "small_slice": true,
+      "answer_type": "multipleChoice",
+      "category": "Other",
+      "cross_model_median_tokens": 949.0
+    },
+    {
+      "id_aa": "6723a06c2ed591ecf750d591",
+      "rank": 10,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Math",
+      "cross_model_median_tokens": 18915.0
+    },
+    {
+      "id_aa": "6725c3719aac82ce9cf99f23",
+      "rank": 11,
+      "small_slice": true,
+      "answer_type": "multipleChoice",
+      "category": "Biology/Medicine",
+      "cross_model_median_tokens": 1936.0
+    },
+    {
+      "id_aa": "672dd4a20576373e76bfcc8b",
+      "rank": 12,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Other",
+      "cross_model_median_tokens": 14413.0
+    },
+    {
+      "id_aa": "66eb0883f3acd11c70662aff",
+      "rank": 13,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Math",
+      "cross_model_median_tokens": 16833.0
+    },
+    {
+      "id_aa": "66f0bc36c6a29a8fa8010813",
+      "rank": 14,
+      "small_slice": true,
+      "answer_type": "multipleChoice",
+      "category": "Computer Science/AI",
+      "cross_model_median_tokens": 2618.0
+    },
+    {
+      "id_aa": "66fccb32baca958eff49a086",
+      "rank": 15,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Humanities/Social Science",
+      "cross_model_median_tokens": 17772.0
+    },
+    {
+      "id_aa": "67260ae24ee1765ace1c8a54",
+      "rank": 16,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Other",
+      "cross_model_median_tokens": 4777.0
+    },
+    {
+      "id_aa": "66ee93ba02314f06feb186cf",
+      "rank": 17,
+      "small_slice": true,
+      "answer_type": "multipleChoice",
+      "category": "Biology/Medicine",
+      "cross_model_median_tokens": 1215.0
+    },
+    {
+      "id_aa": "6720c324083a628a849fcb53",
+      "rank": 18,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Math",
+      "cross_model_median_tokens": 6018.0
+    },
+    {
+      "id_aa": "66fd4b01b5c28915c8897f6f",
+      "rank": 19,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Math",
+      "cross_model_median_tokens": 4916.6
+    },
+    {
+      "id_aa": "6734f24a08351f5bdfd38627",
+      "rank": 20,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Math",
+      "cross_model_median_tokens": 4728.6
+    },
+    {
+      "id_aa": "6723658569bb6b9a5a4499b0",
+      "rank": 21,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Humanities/Social Science",
+      "cross_model_median_tokens": 13840.0
+    },
+    {
+      "id_aa": "66f2e7d9384d43333482ba75",
+      "rank": 22,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Humanities/Social Science",
+      "cross_model_median_tokens": 19974.0
+    },
+    {
+      "id_aa": "673a8c2e4e2e35b51a27fafd",
+      "rank": 23,
+      "small_slice": true,
+      "answer_type": "multipleChoice",
+      "category": "Biology/Medicine",
+      "cross_model_median_tokens": 936.0
+    },
+    {
+      "id_aa": "66ea6b423082708f0c7163ca",
+      "rank": 24,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Other",
+      "cross_model_median_tokens": 10866.0
+    },
+    {
+      "id_aa": "6721998686e95ac1054387b3",
+      "rank": 25,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Computer Science/AI",
+      "cross_model_median_tokens": 19065.0
+    },
+    {
+      "id_aa": "673db2b5cafd05346e5ea4b8",
+      "rank": 26,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Math",
+      "cross_model_median_tokens": 3820.0
+    },
+    {
+      "id_aa": "672cdf88f01cb175ca130759",
+      "rank": 27,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Math",
+      "cross_model_median_tokens": 6926.0
+    },
+    {
+      "id_aa": "66e884515ab37f0a7da089bf",
+      "rank": 28,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Other",
+      "cross_model_median_tokens": 12387.0
+    },
+    {
+      "id_aa": "66ff63baefbb8fab439cda6d",
+      "rank": 29,
+      "small_slice": true,
+      "answer_type": "exactMatch",
+      "category": "Humanities/Social Science",
+      "cross_model_median_tokens": 14671.0
+    },
+    {
+      "id_aa": "671f39dcd579cf064f22d3c1",
+      "rank": 30,
+      "small_slice": false,
+      "answer_type": "multipleChoice",
+      "category": "Biology/Medicine",
+      "cross_model_median_tokens": 927.0
+    },
+    {
+      "id_aa": "673a8f8f4e2e35b51a27fb03",
+      "rank": 31,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Humanities/Social Science",
+      "cross_model_median_tokens": 12135.0
+    },
+    {
+      "id_aa": "66eea759f76fda99cec44de6",
+      "rank": 32,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Computer Science/AI",
+      "cross_model_median_tokens": 14602.0
+    },
+    {
+      "id_aa": "6737081be1832dff83dd1a09",
+      "rank": 33,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Humanities/Social Science",
+      "cross_model_median_tokens": 7210.0
+    },
+    {
+      "id_aa": "66faccfb44cb2f3b0e1be0ff",
+      "rank": 34,
+      "small_slice": false,
+      "answer_type": "multipleChoice",
+      "category": "Biology/Medicine",
+      "cross_model_median_tokens": 18281.0
+    },
+    {
+      "id_aa": "66f4aa5df382ae9214c8dc9b",
+      "rank": 35,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Computer Science/AI",
+      "cross_model_median_tokens": 12556.5
+    },
+    {
+      "id_aa": "67381b2862660a32c77bfe3d",
+      "rank": 36,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Computer Science/AI",
+      "cross_model_median_tokens": 14423.5
+    },
+    {
+      "id_aa": "672e09b50a85795d0ed2d36e",
+      "rank": 37,
+      "small_slice": false,
+      "answer_type": "multipleChoice",
+      "category": "Physics",
+      "cross_model_median_tokens": 4725.0
+    },
+    {
+      "id_aa": "67166e91db97533c679d4609",
+      "rank": 38,
+      "small_slice": false,
+      "answer_type": "multipleChoice",
+      "category": "Humanities/Social Science",
+      "cross_model_median_tokens": 2192.0
+    },
+    {
+      "id_aa": "672555acc27a6276611a3005",
+      "rank": 39,
+      "small_slice": false,
+      "answer_type": "multipleChoice",
+      "category": "Biology/Medicine",
+      "cross_model_median_tokens": 3528.0
+    },
+    {
+      "id_aa": "66e939c176b5b4f3e8a369b8",
+      "rank": 40,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Math",
+      "cross_model_median_tokens": 5700.7
+    },
+    {
+      "id_aa": "6721044c137d5f8ca61261a5",
+      "rank": 41,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Math",
+      "cross_model_median_tokens": 7757.7
+    },
+    {
+      "id_aa": "6726669dcb8f46f45799b5a8",
+      "rank": 42,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Computer Science/AI",
+      "cross_model_median_tokens": 7778.8
+    },
+    {
+      "id_aa": "6731c361932ff1e062488324",
+      "rank": 43,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Math",
+      "cross_model_median_tokens": 15516.8
+    },
+    {
+      "id_aa": "66ec3eb19c00ffe17adfde9f",
+      "rank": 44,
+      "small_slice": false,
+      "answer_type": "multipleChoice",
+      "category": "Humanities/Social Science",
+      "cross_model_median_tokens": 8087.0
+    },
+    {
+      "id_aa": "671bb1348b80a27571baf0d3",
+      "rank": 45,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Physics",
+      "cross_model_median_tokens": 12494.6
+    },
+    {
+      "id_aa": "66ea12bd86227f91af18b88b",
+      "rank": 46,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Other",
+      "cross_model_median_tokens": 3155.0
+    },
+    {
+      "id_aa": "668828540a642802bdfeadfc",
+      "rank": 47,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Other",
+      "cross_model_median_tokens": 17853.0
+    },
+    {
+      "id_aa": "670285bc39fbddbbfdaffdfe",
+      "rank": 48,
+      "small_slice": false,
+      "answer_type": "multipleChoice",
+      "category": "Humanities/Social Science",
+      "cross_model_median_tokens": 4880.0
+    },
+    {
+      "id_aa": "6720cd0acf47ec0733864dd8",
+      "rank": 49,
+      "small_slice": false,
+      "answer_type": "multipleChoice",
+      "category": "Chemistry",
+      "cross_model_median_tokens": 5068.0
+    },
+    {
+      "id_aa": "67315c7e7fcf9ea998467bd6",
+      "rank": 50,
+      "small_slice": false,
+      "answer_type": "multipleChoice",
+      "category": "Biology/Medicine",
+      "cross_model_median_tokens": 4882.0
+    },
+    {
+      "id_aa": "66fe75c0c12cbe6aeaa26e60",
+      "rank": 51,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Math",
+      "cross_model_median_tokens": 19557.2
+    },
+    {
+      "id_aa": "6722a65a27a5569d0c5f5c0f",
+      "rank": 52,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Other",
+      "cross_model_median_tokens": 4983.0
+    },
+    {
+      "id_aa": "66e8d3ed713a83e8aeddc2f5",
+      "rank": 53,
+      "small_slice": false,
+      "answer_type": "multipleChoice",
+      "category": "Computer Science/AI",
+      "cross_model_median_tokens": 11894.0
+    },
+    {
+      "id_aa": "66f8ab9c89c09a99da336b5b",
+      "rank": 54,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Humanities/Social Science",
+      "cross_model_median_tokens": 10778.0
+    },
+    {
+      "id_aa": "66f6743f2db0dfd3e0b594e7",
+      "rank": 55,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Biology/Medicine",
+      "cross_model_median_tokens": 13119.0
+    },
+    {
+      "id_aa": "672e50c6b9281732f28aa0f3",
+      "rank": 56,
+      "small_slice": false,
+      "answer_type": "multipleChoice",
+      "category": "Humanities/Social Science",
+      "cross_model_median_tokens": 13996.0
+    },
+    {
+      "id_aa": "66eae565b2e7406d498f8cc9",
+      "rank": 57,
+      "small_slice": false,
+      "answer_type": "multipleChoice",
+      "category": "Computer Science/AI",
+      "cross_model_median_tokens": 12015.0
+    },
+    {
+      "id_aa": "66ee1745f77f20ac4db1fd7b",
+      "rank": 58,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Engineering",
+      "cross_model_median_tokens": 15623.2
+    },
+    {
+      "id_aa": "672c0f1d76fec97ec7555a3a",
+      "rank": 59,
+      "small_slice": false,
+      "answer_type": "exactMatch",
+      "category": "Humanities/Social Science",
+      "cross_model_median_tokens": 14318.0
+    }
+  ]
+}

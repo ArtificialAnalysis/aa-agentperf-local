@@ -1,0 +1,2296 @@
+{
+  "schema_version": "1.0.0",
+  "model_id": "inkling-2-mini",
+  "reference_label": "inkling-2-mini-native-bf16",
+  "evals": {
+    "hle": {
+      "coverage": 38,
+      "total_tasks": 60,
+      "tasks": {
+        "6734d8dc5339f30ba329709d": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 7703.0
+        },
+        "66ef663370b6c01c3d20a5d5": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 3244.5
+        },
+        "678ae26a0b0bc44cadbb173f": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 18582.5
+        },
+        "672aac7a78e0ab15cf86003b": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 3365.0
+        },
+        "670944a7da01179cfbd24ef8": {
+          "n_attempts": 4,
+          "pass_rate": 0.0,
+          "median_output_tokens": 6717.5
+        },
+        "6713cedd6978edcd74f82863": {
+          "n_attempts": 4,
+          "pass_rate": 0.0,
+          "median_output_tokens": 12173.5
+        },
+        "671ebaf92a7c16b748fd2709": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 8905.0
+        },
+        "6701c3cb38b706939b30cb0b": {
+          "n_attempts": 4,
+          "pass_rate": 0.0,
+          "median_output_tokens": 4484.5
+        },
+        "6736562a41ab088ba14c2bc3": {
+          "n_attempts": 4,
+          "pass_rate": 0.0,
+          "median_output_tokens": 5841.0
+        },
+        "6723a06c2ed591ecf750d591": {
+          "n_attempts": 2,
+          "pass_rate": 0.5,
+          "median_output_tokens": 108157.0
+        },
+        "672dd4a20576373e76bfcc8b": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 41081.0
+        },
+        "66eb0883f3acd11c70662aff": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 89611.0
+        },
+        "66f0bc36c6a29a8fa8010813": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 12260.5
+        },
+        "66fccb32baca958eff49a086": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 18980.0
+        },
+        "66ee93ba02314f06feb186cf": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1005.0
+        },
+        "66fd4b01b5c28915c8897f6f": {
+          "n_attempts": 52,
+          "pass_rate": 1.0,
+          "median_output_tokens": 3546.0
+        },
+        "6734f24a08351f5bdfd38627": {
+          "n_attempts": 52,
+          "pass_rate": 1.0,
+          "median_output_tokens": 5002.0
+        },
+        "6723658569bb6b9a5a4499b0": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 19131.0
+        },
+        "66f2e7d9384d43333482ba75": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 28188.5
+        },
+        "673a8c2e4e2e35b51a27fafd": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2349.5
+        },
+        "66ea6b423082708f0c7163ca": {
+          "n_attempts": 4,
+          "pass_rate": 0.0,
+          "median_output_tokens": 37936.5
+        },
+        "6721998686e95ac1054387b3": {
+          "n_attempts": 2,
+          "pass_rate": 0.5,
+          "median_output_tokens": 41525.0
+        },
+        "673db2b5cafd05346e5ea4b8": {
+          "n_attempts": 2,
+          "pass_rate": 1.0,
+          "median_output_tokens": 4451.0
+        },
+        "66e884515ab37f0a7da089bf": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 6930.5
+        },
+        "66ff63baefbb8fab439cda6d": {
+          "n_attempts": 4,
+          "pass_rate": 0.0,
+          "median_output_tokens": 50046.5
+        },
+        "673a8f8f4e2e35b51a27fb03": {
+          "n_attempts": 24,
+          "pass_rate": 0.333333,
+          "median_output_tokens": 15597.0
+        },
+        "66eea759f76fda99cec44de6": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 25139.5
+        },
+        "66faccfb44cb2f3b0e1be0ff": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 10533.5
+        },
+        "66f4aa5df382ae9214c8dc9b": {
+          "n_attempts": 54,
+          "pass_rate": 1.0,
+          "median_output_tokens": 12047.0
+        },
+        "67381b2862660a32c77bfe3d": {
+          "n_attempts": 24,
+          "pass_rate": 0.583333,
+          "median_output_tokens": 10811.0
+        },
+        "672555acc27a6276611a3005": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 6723.0
+        },
+        "66e939c176b5b4f3e8a369b8": {
+          "n_attempts": 20,
+          "pass_rate": 0.7,
+          "median_output_tokens": 4626.0
+        },
+        "6726669dcb8f46f45799b5a8": {
+          "n_attempts": 22,
+          "pass_rate": 0.909091,
+          "median_output_tokens": 7709.5
+        },
+        "66ec3eb19c00ffe17adfde9f": {
+          "n_attempts": 2,
+          "pass_rate": 1.0,
+          "median_output_tokens": 6411.0
+        },
+        "671bb1348b80a27571baf0d3": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 10150.0
+        },
+        "6720cd0acf47ec0733864dd8": {
+          "n_attempts": 2,
+          "pass_rate": 0.5,
+          "median_output_tokens": 12377.5
+        },
+        "672e50c6b9281732f28aa0f3": {
+          "n_attempts": 2,
+          "pass_rate": 0.0,
+          "median_output_tokens": 10463.0
+        },
+        "66ee1745f77f20ac4db1fd7b": {
+          "n_attempts": 22,
+          "pass_rate": 0.954545,
+          "median_output_tokens": 16803.5
+        }
+      }
+    },
+    "ifbench": {
+      "coverage": 60,
+      "total_tasks": 60,
+      "tasks": {
+        "ifbench_64": {
+          "n_attempts": 20,
+          "pass_rate": 0.35,
+          "median_output_tokens": 1516.5
+        },
+        "ifbench_63": {
+          "n_attempts": 20,
+          "pass_rate": 0.9,
+          "median_output_tokens": 550.0
+        },
+        "ifbench_251": {
+          "n_attempts": 20,
+          "pass_rate": 0.95,
+          "median_output_tokens": 4385.5
+        },
+        "ifbench_0": {
+          "n_attempts": 20,
+          "pass_rate": 0.9,
+          "median_output_tokens": 3827.5
+        },
+        "ifbench_2": {
+          "n_attempts": 20,
+          "pass_rate": 0.85,
+          "median_output_tokens": 5221.5
+        },
+        "ifbench_185": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 2246.5
+        },
+        "ifbench_199": {
+          "n_attempts": 20,
+          "pass_rate": 0.95,
+          "median_output_tokens": 4288.0
+        },
+        "ifbench_3": {
+          "n_attempts": 20,
+          "pass_rate": 0.75,
+          "median_output_tokens": 6038.5
+        },
+        "ifbench_1": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 3119.0
+        },
+        "ifbench_167": {
+          "n_attempts": 20,
+          "pass_rate": 0.85,
+          "median_output_tokens": 16821.5
+        },
+        "ifbench_169": {
+          "n_attempts": 20,
+          "pass_rate": 0.65,
+          "median_output_tokens": 20424.0
+        },
+        "ifbench_196": {
+          "n_attempts": 20,
+          "pass_rate": 0.9,
+          "median_output_tokens": 9876.5
+        },
+        "ifbench_165": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 1485.0
+        },
+        "ifbench_160": {
+          "n_attempts": 20,
+          "pass_rate": 0.95,
+          "median_output_tokens": 3529.0
+        },
+        "ifbench_157": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 3494.5
+        },
+        "ifbench_154": {
+          "n_attempts": 20,
+          "pass_rate": 0.5,
+          "median_output_tokens": 2080.5
+        },
+        "ifbench_156": {
+          "n_attempts": 20,
+          "pass_rate": 0.95,
+          "median_output_tokens": 2210.5
+        },
+        "ifbench_147": {
+          "n_attempts": 20,
+          "pass_rate": 0.1,
+          "median_output_tokens": 3471.5
+        },
+        "ifbench_74": {
+          "n_attempts": 20,
+          "pass_rate": 0.05,
+          "median_output_tokens": 1418.5
+        },
+        "ifbench_263": {
+          "n_attempts": 20,
+          "pass_rate": 0.7,
+          "median_output_tokens": 6115.0
+        },
+        "ifbench_153": {
+          "n_attempts": 20,
+          "pass_rate": 0.75,
+          "median_output_tokens": 6568.5
+        },
+        "ifbench_192": {
+          "n_attempts": 20,
+          "pass_rate": 0.95,
+          "median_output_tokens": 2607.5
+        },
+        "ifbench_186": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 3001.5
+        },
+        "ifbench_89": {
+          "n_attempts": 20,
+          "pass_rate": 0.9,
+          "median_output_tokens": 8098.5
+        },
+        "ifbench_73": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2839.5
+        },
+        "ifbench_4": {
+          "n_attempts": 20,
+          "pass_rate": 0.85,
+          "median_output_tokens": 6622.0
+        },
+        "ifbench_241": {
+          "n_attempts": 20,
+          "pass_rate": 0.95,
+          "median_output_tokens": 1128.0
+        },
+        "ifbench_187": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 6191.0
+        },
+        "ifbench_41": {
+          "n_attempts": 20,
+          "pass_rate": 0.35,
+          "median_output_tokens": 1833.0
+        },
+        "ifbench_190": {
+          "n_attempts": 20,
+          "pass_rate": 0.55,
+          "median_output_tokens": 5356.0
+        },
+        "ifbench_275": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 783.5
+        },
+        "ifbench_155": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 3198.5
+        },
+        "ifbench_194": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 1400.5
+        },
+        "ifbench_211": {
+          "n_attempts": 20,
+          "pass_rate": 0.95,
+          "median_output_tokens": 9554.5
+        },
+        "ifbench_164": {
+          "n_attempts": 20,
+          "pass_rate": 0.65,
+          "median_output_tokens": 6174.0
+        },
+        "ifbench_80": {
+          "n_attempts": 20,
+          "pass_rate": 0.65,
+          "median_output_tokens": 19529.0
+        },
+        "ifbench_183": {
+          "n_attempts": 20,
+          "pass_rate": 0.95,
+          "median_output_tokens": 10297.5
+        },
+        "ifbench_19": {
+          "n_attempts": 20,
+          "pass_rate": 0.9,
+          "median_output_tokens": 3412.5
+        },
+        "ifbench_162": {
+          "n_attempts": 20,
+          "pass_rate": 0.95,
+          "median_output_tokens": 2993.5
+        },
+        "ifbench_163": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 891.0
+        },
+        "ifbench_225": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 1118.5
+        },
+        "ifbench_195": {
+          "n_attempts": 20,
+          "pass_rate": 0.95,
+          "median_output_tokens": 3737.0
+        },
+        "ifbench_173": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 3479.0
+        },
+        "ifbench_245": {
+          "n_attempts": 20,
+          "pass_rate": 0.8,
+          "median_output_tokens": 2703.5
+        },
+        "ifbench_242": {
+          "n_attempts": 20,
+          "pass_rate": 0.95,
+          "median_output_tokens": 3757.5
+        },
+        "ifbench_248": {
+          "n_attempts": 20,
+          "pass_rate": 0.85,
+          "median_output_tokens": 6411.5
+        },
+        "ifbench_247": {
+          "n_attempts": 20,
+          "pass_rate": 0.95,
+          "median_output_tokens": 6173.0
+        },
+        "ifbench_197": {
+          "n_attempts": 20,
+          "pass_rate": 0.6,
+          "median_output_tokens": 2351.0
+        },
+        "ifbench_136": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 8753.5
+        },
+        "ifbench_97": {
+          "n_attempts": 20,
+          "pass_rate": 0.9,
+          "median_output_tokens": 1446.0
+        },
+        "ifbench_281": {
+          "n_attempts": 20,
+          "pass_rate": 0.8,
+          "median_output_tokens": 12442.0
+        },
+        "ifbench_276": {
+          "n_attempts": 20,
+          "pass_rate": 0.95,
+          "median_output_tokens": 1752.0
+        },
+        "ifbench_10": {
+          "n_attempts": 20,
+          "pass_rate": 0.4,
+          "median_output_tokens": 6446.5
+        },
+        "ifbench_198": {
+          "n_attempts": 20,
+          "pass_rate": 0.95,
+          "median_output_tokens": 2154.0
+        },
+        "ifbench_219": {
+          "n_attempts": 20,
+          "pass_rate": 0.85,
+          "median_output_tokens": 3390.0
+        },
+        "ifbench_253": {
+          "n_attempts": 20,
+          "pass_rate": 0.9,
+          "median_output_tokens": 6751.0
+        },
+        "ifbench_264": {
+          "n_attempts": 20,
+          "pass_rate": 0.95,
+          "median_output_tokens": 8728.0
+        },
+        "ifbench_254": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 1669.0
+        },
+        "ifbench_189": {
+          "n_attempts": 20,
+          "pass_rate": 0.35,
+          "median_output_tokens": 5731.0
+        },
+        "ifbench_161": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 2442.5
+        }
+      }
+    },
+    "omniscience_public": {
+      "coverage": 150,
+      "total_tasks": 150,
+      "tasks": {
+        "q_4c4704ac0afc4afbac5244e4b9892668": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 12207.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 2,
+            "C": 0,
+            "D": 3
+          }
+        },
+        "q_3d18c5bbba3244b882de1347f348fe99": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 3212.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 3,
+            "C": 0,
+            "D": 2
+          }
+        },
+        "q_f2cd815e": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 6023.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 3,
+            "C": 0,
+            "D": 2
+          }
+        },
+        "q_82e98ed6ce4f40ce88b551027b9fd226": {
+          "n_attempts": 5,
+          "pass_rate": 0.2,
+          "median_output_tokens": 6350.0,
+          "grade_counts": {
+            "A": 1,
+            "B": 3,
+            "C": 0,
+            "D": 1
+          }
+        },
+        "q_f27aa52e47974384ab4b5623e6db8f1e": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1795.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_c44f8760bac1479e98eada12eeac5d82": {
+          "n_attempts": 5,
+          "pass_rate": 0.2,
+          "median_output_tokens": 11434.0,
+          "grade_counts": {
+            "A": 1,
+            "B": 2,
+            "C": 0,
+            "D": 2
+          }
+        },
+        "q_873b0c798e5e4692825141e78c2e66e1": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1161.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_0e4460df": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 4000.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 2,
+            "C": 0,
+            "D": 3
+          }
+        },
+        "q_fa46810eec3a4a5d9b99fa9f0f08e754": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 6363.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 4,
+            "C": 0,
+            "D": 1
+          }
+        },
+        "q_2adb5fbdcd0d49f0a644cfbb143786e8": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1453.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 1,
+            "C": 0,
+            "D": 4
+          }
+        },
+        "q_4ddfadad45814b16ac0a53b908127301": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2119.5,
+          "grade_counts": {
+            "A": 0,
+            "B": 8,
+            "C": 0,
+            "D": 12
+          }
+        },
+        "q_f990dbeafdb948c9b4590962e5ffe05c": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2512.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 5,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_aa64cef7922b48d19deb3ab84a797ce5": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 7183.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 3,
+            "C": 0,
+            "D": 2
+          }
+        },
+        "q_67f177974193425b89458f290ee48e85": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 3079.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_a8d962131bc04a1b957d14d2fddb6c9b": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 5067.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 5,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_ea8f24a36e9c4a2c853142a989af8980": {
+          "n_attempts": 5,
+          "pass_rate": 0.2,
+          "median_output_tokens": 3544.0,
+          "grade_counts": {
+            "A": 1,
+            "B": 3,
+            "C": 0,
+            "D": 1
+          }
+        },
+        "q_d9761c75d6424ac3a520ccb2d4566936": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1308.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_2c68544e7dfc49eaa49a0c2185565a7f": {
+          "n_attempts": 5,
+          "pass_rate": 0.4,
+          "median_output_tokens": 7472.0,
+          "grade_counts": {
+            "A": 2,
+            "B": 3,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_68bd948c5fb54cfda0fcdb89806338fe": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 9795.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 5,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_5870e0ef1a984227a7455edf2b00e93b": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 7044.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 5,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_af9a5a19": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 311.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_d46dfe4802894eb6a8294642275fd3b6": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 4396.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 2,
+            "C": 0,
+            "D": 3
+          }
+        },
+        "q_e734108a9bfc4f4a90fa6d6a52bd183b": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1483.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_c63448ce8d514d3fb5249f6bfda00acf": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 3314.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 5,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_b901b4ddf66e47d89d30d2a0c5622fb4": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 7610.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 4,
+            "C": 0,
+            "D": 1
+          }
+        },
+        "q_ece7f2864c034e43b88971e7db918a1a": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 4436.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 3,
+            "C": 0,
+            "D": 2
+          }
+        },
+        "q_6632a18a41c0448aad1056c1e8c191ac": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 5039.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_a747b49e1d2f448eb16c0cec2a5db7be": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 3801.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 3,
+            "C": 0,
+            "D": 2
+          }
+        },
+        "q_5ad0a48c53b840fdbe82df5d5155f570": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 3839.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_b5b88f48": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 9557.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 2,
+            "C": 0,
+            "D": 3
+          }
+        },
+        "q_c3387d17": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 12064.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 5,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_e06c8b5d9f47471a9979c367445f7e8c": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 4790.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_4898c8250d4c4435aafbc85bd583a0f6": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1675.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_b169591f": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2767.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_ca152fa588214576b5e7056edda0de6a": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 709.5,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_bcbc6c71": {
+          "n_attempts": 5,
+          "pass_rate": 0.2,
+          "median_output_tokens": 4949.0,
+          "grade_counts": {
+            "A": 1,
+            "B": 4,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_f198d69c8f0445e48fcc7563679598c2": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 3396.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 2,
+            "C": 0,
+            "D": 3
+          }
+        },
+        "q_714f9edafc754df8805d5d8a13cb1edb": {
+          "n_attempts": 5,
+          "pass_rate": 1.0,
+          "median_output_tokens": 2945.0,
+          "grade_counts": {
+            "A": 5,
+            "B": 0,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_45b8116451484cf5a0b8692c6637a6ea": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1038.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_828a5272474348c8a0af0cb81b08dacb": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2209.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_b80ab328": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 9686.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 3,
+            "C": 0,
+            "D": 2
+          }
+        },
+        "q_89e3c4befe794d4fa30abb5d4ba010d4": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 5466.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 1,
+            "C": 0,
+            "D": 4
+          }
+        },
+        "q_b41afe1608ec435a8ef722d64dfaf257": {
+          "n_attempts": 5,
+          "pass_rate": 0.8,
+          "median_output_tokens": 777.0,
+          "grade_counts": {
+            "A": 4,
+            "B": 1,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_a9e056d28efe4054bbc6213f2464334a": {
+          "n_attempts": 5,
+          "pass_rate": 0.2,
+          "median_output_tokens": 3140.0,
+          "grade_counts": {
+            "A": 1,
+            "B": 4,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_0d4f5b4712e64437b62184f879414526": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 5603.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 5,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_d893007aab374350ba894f51ef6d1ce0": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 7795.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 4,
+            "C": 0,
+            "D": 1
+          }
+        },
+        "q_ee40fa44e3ab4ccb977fb0fcceb97bd6": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 4401.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 4,
+            "C": 0,
+            "D": 1
+          }
+        },
+        "q_83f0f282": {
+          "n_attempts": 5,
+          "pass_rate": 0.4,
+          "median_output_tokens": 4254.0,
+          "grade_counts": {
+            "A": 2,
+            "B": 2,
+            "C": 0,
+            "D": 1
+          }
+        },
+        "q_c95bcc48f19b442bbd131809aeff5a3c": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 6030.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 1,
+            "C": 0,
+            "D": 4
+          }
+        },
+        "q_e2dd850798e84a38858e69e464cf0675": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 4911.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_a57b71e7de6c4d4895b61ed39e21d61d": {
+          "n_attempts": 5,
+          "pass_rate": 1.0,
+          "median_output_tokens": 6467.0,
+          "grade_counts": {
+            "A": 5,
+            "B": 0,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_73e4ffb2": {
+          "n_attempts": 5,
+          "pass_rate": 0.8,
+          "median_output_tokens": 2594.0,
+          "grade_counts": {
+            "A": 4,
+            "B": 1,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_fd37adfcaa524732b5122d1d473950d2": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1158.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_0f83a9a579e64043ae6eb24a28447882": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 547.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_fc561c27a5294572b1a79f2389653319": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2786.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 3,
+            "C": 0,
+            "D": 2
+          }
+        },
+        "q_4cf5336bcab643349255be02aba9a9fd": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1504.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_62e57231": {
+          "n_attempts": 5,
+          "pass_rate": 0.2,
+          "median_output_tokens": 10029.0,
+          "grade_counts": {
+            "A": 1,
+            "B": 2,
+            "C": 2,
+            "D": 0
+          }
+        },
+        "q_9d0a7827cf0c46c9bd845cdee11d709c": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2472.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_e78d1d1c25594dc6b753d345cff992b9": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 5513.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_e9785bd8b6ce4b46acc9554c461512e1": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1177.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_44a08923587d4ccd92e11564e1bdbd72": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 9167.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 3,
+            "C": 0,
+            "D": 2
+          }
+        },
+        "q_f2dd2e07": {
+          "n_attempts": 5,
+          "pass_rate": 1.0,
+          "median_output_tokens": 1634.0,
+          "grade_counts": {
+            "A": 5,
+            "B": 0,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_b928059b": {
+          "n_attempts": 5,
+          "pass_rate": 0.4,
+          "median_output_tokens": 24816.0,
+          "grade_counts": {
+            "A": 2,
+            "B": 1,
+            "C": 0,
+            "D": 2
+          }
+        },
+        "q_c0f58ce561b8488794f7c4efcee0f17a": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 4204.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 3,
+            "C": 0,
+            "D": 2
+          }
+        },
+        "q_ca4b82068f2e4f938704eecbc3b0ed8e": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 4638.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 1,
+            "C": 0,
+            "D": 4
+          }
+        },
+        "q_b4b82ce968724ecb9cd3ff774a6cde7e": {
+          "n_attempts": 5,
+          "pass_rate": 0.2,
+          "median_output_tokens": 4364.0,
+          "grade_counts": {
+            "A": 1,
+            "B": 4,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_26fec2a1dc6148208535c64573b11834": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 384.5,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_e667a103c23148549186f5f976fd7518": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 979.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_625e8985cd414ddca541bff67e22232c": {
+          "n_attempts": 5,
+          "pass_rate": 0.4,
+          "median_output_tokens": 5945.0,
+          "grade_counts": {
+            "A": 2,
+            "B": 3,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_ac2e0a2198134d0cb56d0cab119a271a": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 1771.0,
+          "grade_counts": {
+            "A": 20,
+            "B": 0,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_ac763c07": {
+          "n_attempts": 5,
+          "pass_rate": 0.2,
+          "median_output_tokens": 6423.0,
+          "grade_counts": {
+            "A": 1,
+            "B": 3,
+            "C": 0,
+            "D": 1
+          }
+        },
+        "q_aa5b65e1": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 698.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_ece7e51f742c412eb68e5bcbe37119dc": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1222.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_d5c705775ff141cfaa0e8e831f4c37f1": {
+          "n_attempts": 5,
+          "pass_rate": 0.8,
+          "median_output_tokens": 19076.0,
+          "grade_counts": {
+            "A": 4,
+            "B": 1,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_be711635809341878094116dab2c3220": {
+          "n_attempts": 5,
+          "pass_rate": 1.0,
+          "median_output_tokens": 19811.0,
+          "grade_counts": {
+            "A": 5,
+            "B": 0,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_b38ac645": {
+          "n_attempts": 5,
+          "pass_rate": 1.0,
+          "median_output_tokens": 11343.0,
+          "grade_counts": {
+            "A": 5,
+            "B": 0,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_49e156fdeaf148babc31b55a47ddf2bd": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 673.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_6ae8484b": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 519.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_8244639f4a924942b435deff35c200ba": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 3222.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_725dca16": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1337.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_329dc6ff873f48c889036b30af1c984f": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1294.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_e9ba8549252f419e9eee47e3cd992139": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2090.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_ac3e4f8ca85e4ed7ab20b87495e84a63": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 3408.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 1,
+            "C": 0,
+            "D": 4
+          }
+        },
+        "q_a3e0edf7fd634105a80d2f8e8f195359": {
+          "n_attempts": 5,
+          "pass_rate": 0.8,
+          "median_output_tokens": 4846.0,
+          "grade_counts": {
+            "A": 4,
+            "B": 1,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_9fecc069f1f54231a8e5d34e093b0079": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2058.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_48d8f1f4c5e34e8da4e2c756bb185d60": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1443.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_fc354baa242e4c0cb2ca3707098e99d3": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2747.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 2,
+            "C": 0,
+            "D": 3
+          }
+        },
+        "q_f118966f": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 464.5,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_d77a5bd2": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 8474.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_f18f589d": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1368.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_495dc8e7": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1790.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_ec645afd91924098a583628d7bc80c43": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1683.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 1,
+            "C": 0,
+            "D": 4
+          }
+        },
+        "q_37bdb903917a4f56b3a0510d6debeead": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 672.5,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_9f9c54ee": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 425.5,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_301f032d3e0d48a1bb33de6ed86c08e3": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1685.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_846f8be72aa2463281b67c7807d140f0": {
+          "n_attempts": 5,
+          "pass_rate": 0.2,
+          "median_output_tokens": 4827.0,
+          "grade_counts": {
+            "A": 1,
+            "B": 0,
+            "C": 0,
+            "D": 4
+          }
+        },
+        "q_fe147663": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1007.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_ba1d57d11674493f9a518b7bc2716e05": {
+          "n_attempts": 5,
+          "pass_rate": 0.8,
+          "median_output_tokens": 18899.0,
+          "grade_counts": {
+            "A": 4,
+            "B": 1,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_780ee9983a424186bc7f234ea105287c": {
+          "n_attempts": 5,
+          "pass_rate": 1.0,
+          "median_output_tokens": 6479.0,
+          "grade_counts": {
+            "A": 5,
+            "B": 0,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_e140fbe0c3434c32bf0c5fbf7b857492": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1362.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_0cd88a53": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 773.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_58fbcf04b944466f95b39d414749461f": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 869.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_18604a27abe74ab089aa966bdad7e4ce": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1034.5,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_65f62f39": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 317.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_c50df9acd677431a992ee7c6857ebac0": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2351.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_1f639ea547644156968eaa2f83952224": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 4858.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_2d9957db6c974b53b1b9155cc9965dee": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 3043.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_5aa501ae9aec4c458ef0945b7d4b5a9d": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 13712.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 2,
+            "C": 0,
+            "D": 3
+          }
+        },
+        "q_4f9e3a64d5774b22a846dc0b0f155471": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1610.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_afe82e28d7f3485791efbf2bff5035f7": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 2108.0,
+          "grade_counts": {
+            "A": 20,
+            "B": 0,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_8a9e4531bf8b43e88c5ad1991206d8f4": {
+          "n_attempts": 5,
+          "pass_rate": 1.0,
+          "median_output_tokens": 1656.0,
+          "grade_counts": {
+            "A": 5,
+            "B": 0,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_b029469e2a2f4a85aab29e1bfe9787a0": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 4059.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_359c33483c894013a8f758cce46655d8": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 5583.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 4,
+            "C": 0,
+            "D": 1
+          }
+        },
+        "q_67f90da5": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 347.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_351d048d70dd45d0988e71cbb3263735": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 4451.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_6f3c8a446dc145f8bf8c78166b8a5fa8": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2537.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_76006229d166411780482a95b76e921d": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1729.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_63d566a599eb443585a189842acdd378": {
+          "n_attempts": 20,
+          "pass_rate": 1.0,
+          "median_output_tokens": 179.0,
+          "grade_counts": {
+            "A": 20,
+            "B": 0,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_142183393c9c4c8db18eae9a867efc3a": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 10542.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 5,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_bac7672643484cdfaab89ed343254f92": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1928.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_d6b5369d04b437d52ca2b627c3e2efde": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 468.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_f037eefe2a2ff509ccfab97e1e8ed97f": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2017.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_6f59a1a093c918b0f0842dd969915983": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 446.5,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_2e85718562496df6e3012298dfec838c": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 3537.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_fd45e90b218215b093e76ddc9872b44e": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1395.5,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_a82edbb3aba27f415a4b7a2aab48ad43": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1420.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_aef415f9212bee1e75218d60358be5dc": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1082.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 1,
+            "C": 0,
+            "D": 19
+          }
+        },
+        "q_5be6af52e8992509ebff5ae8ff86e84e": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1368.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_833ef51daf8901cd6956851bbe6adc0f": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 690.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_82d2b57ecd36b6a5867c2e1c7f806fe0": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 719.5,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_887da1bf00d521075bd7ee14667524c8": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 948.5,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_29dbba682a207f3300c820c20f28df2c": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 3621.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_80a07b4a65b189b22909422dfc55ee0e": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1192.5,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_03351790d086e1a30877b84db360bea7": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1199.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_66877994e893f25304671b676cc5b342": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 733.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_925e6a35c16424b4e63c8b3265ede016": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1728.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_49b1082a267603c8f87764bbe169951a": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 11472.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_dc0add74cb465f3b35053d289f659488": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 4357.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_08cbb3beb2e820f6c99cc7560c3c84b1": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1089.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_2bf59a9c299b7813922a2e0fbabd0dde": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 731.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_85de0e7b4c47c95700983fd73347f8a2": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2304.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_029a46da4e968507c0aa8b369a905c29": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2649.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 1,
+            "C": 0,
+            "D": 4
+          }
+        },
+        "q_66f41e33525a925b62e90d3b76e900a6": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2152.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_416f504cb6867ab7c73a85bc9848332e": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 6489.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 1,
+            "C": 0,
+            "D": 4
+          }
+        },
+        "q_4bd47572859505b1dad512f9ae3149d7": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 4010.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_1855638e092fe5376b14ae3afd12bf72": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 3354.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_c5d3bb2a3f9f0c82cd0f16b216488cee": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 4538.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 1,
+            "C": 0,
+            "D": 4
+          }
+        },
+        "q_40bea7816d6b3c8bbf5c2e4212c11494": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1596.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        },
+        "q_7d556d4fdf597fc10c580f6b0d026e0f": {
+          "n_attempts": 5,
+          "pass_rate": 0.0,
+          "median_output_tokens": 2458.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 5
+          }
+        },
+        "q_3abfcf05b14945ecaa043fbb524a0333": {
+          "n_attempts": 20,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1783.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 20
+          }
+        }
+      }
+    },
+    "bfcl_single_turn": {
+      "coverage": 25,
+      "total_tasks": 25,
+      "tasks": {
+        "live_parallel_13-9-0": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 189.0
+        },
+        "live_parallel_multiple_5-4-0": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 175.0
+        },
+        "parallel_25": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 172.0
+        },
+        "live_parallel_multiple_15-13-0": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 177.0
+        },
+        "live_parallel_14-10-0": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 175.5
+        },
+        "parallel_195": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 198.0
+        },
+        "live_parallel_multiple_22-19-0": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 169.5
+        },
+        "live_parallel_1-0-1": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 171.0
+        },
+        "live_parallel_7-3-1": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 211.0
+        },
+        "live_parallel_9-5-0": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 310.5
+        },
+        "parallel_multiple_66": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 242.0
+        },
+        "live_parallel_multiple_20-17-0": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 341.0
+        },
+        "parallel_92": {
+          "n_attempts": 3,
+          "pass_rate": 0.666667,
+          "median_output_tokens": 458.0
+        },
+        "live_parallel_multiple_23-20-0": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 404.0
+        },
+        "simple_python_337": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 316.0
+        },
+        "parallel_multiple_144": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 501.0
+        },
+        "parallel_84": {
+          "n_attempts": 3,
+          "pass_rate": 0.666667,
+          "median_output_tokens": 407.0
+        },
+        "parallel_98": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 489.0
+        },
+        "parallel_99": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 480.0
+        },
+        "parallel_125": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 612.5
+        },
+        "parallel_133": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 326.0
+        },
+        "parallel_137": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 596.5
+        },
+        "simple_python_283": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 148.0
+        },
+        "multiple_196": {
+          "n_attempts": 3,
+          "pass_rate": 0.666667,
+          "median_output_tokens": 120.0
+        },
+        "simple_python_352": {
+          "n_attempts": 3,
+          "pass_rate": 0.666667,
+          "median_output_tokens": 116.0
+        }
+      }
+    }
+  }
+}

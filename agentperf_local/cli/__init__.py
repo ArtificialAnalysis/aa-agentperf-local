@@ -9,6 +9,7 @@ import argparse
 import sys
 from collections.abc import Callable, Sequence
 
+from agentperf_local.cli.accuracy import accuracy_command
 from agentperf_local.cli.inspect import deployment_options_command, doctor_command
 from agentperf_local.cli.options import INTERRUPTED_STATUS
 from agentperf_local.cli.parsers import DEFAULT_COMMAND, build_parser
@@ -23,6 +24,7 @@ from agentperf_local.common.argparse_fields import read_string
 from agentperf_local.common.models import error_text
 
 COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
+    "accuracy": accuracy_command,
     "convert": convert_command,
     "run": run_command,
     DEFAULT_COMMAND: tui_command,

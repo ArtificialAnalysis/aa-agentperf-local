@@ -1,0 +1,396 @@
+"""Run Stage 1 chat-completion generation with durable JSONL checkpointing and resume."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+import orjson
+import tiktoken
+from pydantic import SecretStr
+
+from agentperf_local.accuracy.bundle import LoadedStage1Bank, load_stage1_bank
+from agentperf_local.accuracy.datasets import DatasetResolutionOptions
+from agentperf_local.accuracy.models import (
+    AttemptStatus,
+    BatteryProfile,
+    EvalName,
+    RecordedToolCall,
+    ScheduledAttempt,
+    Stage1AttemptRecord,
+    Stage1RunMetadata,
+)
+from agentperf_local.client.endpoint import (
+    MEASURED_USER_AGENT,
+    normalize_base_url,
+    url_is_cleartext_remote,
+)
+from agentperf_local.common.json_types import JsonObject, JsonValue, normalize_json_object
+from agentperf_local.common.models import read_record
+
+RESPONSES_FILENAME = "responses.jsonl"
+STAGE1_META_FILENAME = "stage1_meta.json"
+DEFAULT_STAGE1_CONCURRENCY = 4
+DEFAULT_STAGE1_TIMEOUT_SECONDS = 300.0
+DEFAULT_STAGE1_MAX_RETRIES = 3
+_RETRYABLE_STATUS_CODES = frozenset((429, 500, 502, 503, 504))
+
+
+@dataclass(slots=True)
+class Stage1RunConfig:
+    """Configure one Stage 1 generation run."""
+
+    base_url: str
+    model: str
+    output_dir: Path
+    profile: BatteryProfile = "standard"
+    reference_model: str | None = None
+    api_key: SecretStr | None = None
+    bundle_dir: Path | None = None
+    evals: tuple[EvalName, ...] | None = None
+    dataset_options: DatasetResolutionOptions | None = None
+    skip_unavailable_evals: bool = False
+    concurrency: int = DEFAULT_STAGE1_CONCURRENCY
+    max_tasks: int | None = None
+    max_output_tokens: int | None = None
+    temperature: float | None = None
+    timeout_seconds: float = DEFAULT_STAGE1_TIMEOUT_SECONDS
+    max_retries: int = DEFAULT_STAGE1_MAX_RETRIES
+    resume: bool = True
+
+
+def _estimate_tokens(text: str) -> int:
+    if not text:
+        return 0
+    encoding = tiktoken.get_encoding("cl100k_base")
+    return len(encoding.encode(text, disallowed_special=()))
+
+
+def load_recorded_responses(responses_path: Path) -> tuple[Stage1AttemptRecord, ...]:
+    """Read all recorded Stage 1 attempts from a JSONL checkpoint file."""
+    if not responses_path.is_file():
+        return ()
+    by_id: dict[str, Stage1AttemptRecord] = {}
+    for line_number, raw_line in enumerate(responses_path.read_bytes().splitlines(), start=1):
+        if not raw_line.strip():
+            continue
+        record = read_record(Stage1AttemptRecord, raw_line, f"{responses_path.name}:{line_number}")
+        existing = by_id.get(record.attempt_id)
+        if existing is None or (existing.status == "error" and record.status != "error"):
+            by_id[record.attempt_id] = record
+        else:
+            by_id[record.attempt_id] = record
+    return tuple(by_id.values())
+
+
+def _append_jsonl_record(path: Path, record: Stage1AttemptRecord) -> None:
+    encoded = orjson.dumps(record.model_dump(mode="json")) + b"\n"
+    with path.open("ab") as target:
+        target.write(encoded)
+        target.flush()
+        os.fsync(target.fileno())
+
+
+def _extract_message_fields(
+    payload: JsonObject,
+) -> tuple[str, str | None, tuple[RecordedToolCall, ...], str | None, int | None, int | None]:
+    raw_choices = payload.get("choices")
+    if not isinstance(raw_choices, list) or not raw_choices:
+        raise ValueError("completion payload missing choices")
+    first_choice = raw_choices[0]
+    if not isinstance(first_choice, dict):
+        raise ValueError("completion choice is not an object")
+    raw_finish = first_choice.get("finish_reason")
+    finish_reason = raw_finish if isinstance(raw_finish, str) else None
+
+    raw_message = first_choice.get("message")
+    if not isinstance(raw_message, dict):
+        raise ValueError("completion choice missing message object")
+
+    raw_content = raw_message.get("content")
+    response_text = raw_content if isinstance(raw_content, str) else ""
+
+    raw_reasoning = raw_message.get("reasoning_content")
+    if not isinstance(raw_reasoning, str):
+        raw_reasoning = raw_message.get("reasoning")
+    reasoning_text = raw_reasoning if isinstance(raw_reasoning, str) and raw_reasoning else None
+
+    tool_calls: list[RecordedToolCall] = []
+    raw_tool_calls = raw_message.get("tool_calls")
+    if isinstance(raw_tool_calls, list):
+        for raw_call in raw_tool_calls:
+            if not isinstance(raw_call, dict):
+                continue
+            raw_fn = raw_call.get("function")
+            if not isinstance(raw_fn, dict):
+                continue
+            fn_name = raw_fn.get("name")
+            if not isinstance(fn_name, str) or not fn_name:
+                continue
+            raw_args = raw_fn.get("arguments")
+            if isinstance(raw_args, str):
+                arguments = raw_args
+            elif isinstance(raw_args, dict):
+                arguments = orjson.dumps(raw_args).decode("utf-8")
+            else:
+                arguments = ""
+            raw_call_id = raw_call.get("id")
+            call_id = raw_call_id if isinstance(raw_call_id, str) else None
+            tool_calls.append(RecordedToolCall(name=fn_name, arguments=arguments, call_id=call_id))
+
+    prompt_tokens: int | None = None
+    output_tokens: int | None = None
+    raw_usage = payload.get("usage")
+    if isinstance(raw_usage, dict):
+        raw_prompt = raw_usage.get("prompt_tokens")
+        if isinstance(raw_prompt, int) and not isinstance(raw_prompt, bool):
+            prompt_tokens = raw_prompt
+        raw_completion = raw_usage.get("completion_tokens")
+        if isinstance(raw_completion, int) and not isinstance(raw_completion, bool):
+            output_tokens = raw_completion
+
+    return response_text, reasoning_text, tuple(tool_calls), finish_reason, prompt_tokens, output_tokens
+
+
+def _build_chat_request_body(config: Stage1RunConfig, attempt: ScheduledAttempt) -> JsonObject:
+    messages: list[JsonValue] = []
+    if attempt.system_prompt:
+        messages.append({"role": "system", "content": attempt.system_prompt})
+    messages.append({"role": "user", "content": attempt.user_prompt})
+    body: JsonObject = {
+        "model": config.model,
+        "messages": messages,
+        "stream": False,
+    }
+    if config.max_output_tokens is not None:
+        body["max_tokens"] = config.max_output_tokens
+    if config.temperature is not None:
+        body["temperature"] = config.temperature
+    if attempt.tools:
+        body["tools"] = list(attempt.tools)
+        body["tool_choice"] = "auto"
+    return body
+
+
+@dataclass(slots=True)
+class _Stage1Runner:
+    config: Stage1RunConfig
+    normalized_url: str
+    headers: dict[str, str]
+    responses_path: Path
+    write_lock: asyncio.Lock
+
+    async def execute_attempt(
+        self,
+        client: httpx.AsyncClient,
+        semaphore: asyncio.Semaphore,
+        attempt: ScheduledAttempt,
+    ) -> Stage1AttemptRecord:
+        async with semaphore:
+            record = await self._send_attempt(client, attempt)
+            async with self.write_lock:
+                _append_jsonl_record(self.responses_path, record)
+            return record
+
+    async def _send_attempt(self, client: httpx.AsyncClient, attempt: ScheduledAttempt) -> Stage1AttemptRecord:
+        body = _build_chat_request_body(self.config, attempt)
+        url = f"{self.normalized_url}/chat/completions"
+        started = time.monotonic()
+        last_error = "unknown error"
+
+        for retry in range(self.config.max_retries):
+            try:
+                response = await client.post(url, json=body, headers=self.headers)
+            except httpx.TransportError as error:
+                last_error = f"{type(error).__name__}: {error}"
+                if retry + 1 < self.config.max_retries:
+                    await asyncio.sleep(min(1.5 * (retry + 1), 8.0))
+                continue
+            if response.status_code in _RETRYABLE_STATUS_CODES:
+                last_error = f"HTTP {response.status_code}: {response.text[:200]}"
+                if retry + 1 < self.config.max_retries:
+                    await asyncio.sleep(min(1.5 * (retry + 1), 8.0))
+                continue
+            if response.status_code != 200:
+                return Stage1AttemptRecord(
+                    attempt_id=attempt.attempt_id,
+                    eval_name=attempt.eval_name,
+                    id_aa=attempt.id_aa,
+                    repeat_index=attempt.repeat_index,
+                    rank=attempt.rank,
+                    status="error",
+                    response_text="",
+                    latency_seconds=round(time.monotonic() - started, 4),
+                    error_message=f"HTTP {response.status_code}: {response.text[:300]}",
+                    cross_model_median_tokens=attempt.cross_model_median_tokens,
+                    created_utc=datetime.now(UTC).isoformat(),
+                )
+            try:
+                payload = normalize_json_object(orjson.loads(response.content))
+                (
+                    response_text,
+                    reasoning_text,
+                    tool_calls,
+                    finish_reason,
+                    prompt_tokens,
+                    output_tokens,
+                ) = _extract_message_fields(payload)
+            except (orjson.JSONDecodeError, ValueError) as error:
+                return Stage1AttemptRecord(
+                    attempt_id=attempt.attempt_id,
+                    eval_name=attempt.eval_name,
+                    id_aa=attempt.id_aa,
+                    repeat_index=attempt.repeat_index,
+                    rank=attempt.rank,
+                    status="error",
+                    response_text="",
+                    latency_seconds=round(time.monotonic() - started, 4),
+                    error_message=f"malformed completion response: {error}",
+                    cross_model_median_tokens=attempt.cross_model_median_tokens,
+                    created_utc=datetime.now(UTC).isoformat(),
+                )
+
+            estimated = False
+            if output_tokens is None:
+                combined = "\n".join(
+                    part
+                    for part in (
+                        reasoning_text or "",
+                        response_text,
+                        *(f"{call.name}({call.arguments})" for call in tool_calls),
+                    )
+                    if part
+                )
+                output_tokens = _estimate_tokens(combined)
+                estimated = True
+
+            status: AttemptStatus = "truncated" if finish_reason == "length" else "completed"
+            return Stage1AttemptRecord(
+                attempt_id=attempt.attempt_id,
+                eval_name=attempt.eval_name,
+                id_aa=attempt.id_aa,
+                repeat_index=attempt.repeat_index,
+                rank=attempt.rank,
+                status=status,
+                response_text=response_text,
+                reasoning_text=reasoning_text,
+                tool_calls=tool_calls,
+                prompt_tokens=prompt_tokens,
+                output_tokens=output_tokens,
+                output_tokens_estimated=estimated,
+                finish_reason=finish_reason,
+                latency_seconds=round(time.monotonic() - started, 4),
+                error_message=None,
+                cross_model_median_tokens=attempt.cross_model_median_tokens,
+                created_utc=datetime.now(UTC).isoformat(),
+            )
+
+        return Stage1AttemptRecord(
+            attempt_id=attempt.attempt_id,
+            eval_name=attempt.eval_name,
+            id_aa=attempt.id_aa,
+            repeat_index=attempt.repeat_index,
+            rank=attempt.rank,
+            status="error",
+            response_text="",
+            latency_seconds=round(time.monotonic() - started, 4),
+            error_message=f"request failed after {self.config.max_retries} attempts: {last_error}",
+            cross_model_median_tokens=attempt.cross_model_median_tokens,
+            created_utc=datetime.now(UTC).isoformat(),
+        )
+
+
+def _write_stage1_meta(output_dir: Path, meta: Stage1RunMetadata) -> Path:
+    meta_path = output_dir / STAGE1_META_FILENAME
+    meta_path.write_bytes(
+        orjson.dumps(meta.model_dump(mode="json"), option=orjson.OPT_INDENT_2 | orjson.OPT_APPEND_NEWLINE)
+    )
+    return meta_path
+
+
+async def run_stage1_generation(
+    config: Stage1RunConfig,
+    *,
+    bank: LoadedStage1Bank | None = None,
+) -> tuple[LoadedStage1Bank, tuple[Stage1AttemptRecord, ...]]:
+    """Execute Stage 1 chat-completion attempts with durable checkpointing and resume."""
+    if config.concurrency < 1:
+        raise ValueError("concurrency must be at least 1")
+    normalized_url = normalize_base_url(config.base_url)
+    if config.api_key is not None and url_is_cleartext_remote(normalized_url):
+        raise ValueError("refusing to send an API key over cleartext HTTP to a non-loopback host")
+
+    loaded_bank = (
+        bank
+        if bank is not None
+        else load_stage1_bank(
+            config.profile,
+            config.bundle_dir,
+            max_tasks=config.max_tasks,
+            verify_checksums=True,
+            evals=config.evals,
+            dataset_options=config.dataset_options,
+            skip_unavailable_evals=config.skip_unavailable_evals,
+        )
+    )
+
+    config.output_dir.mkdir(parents=True, exist_ok=True)
+    responses_path = config.output_dir / RESPONSES_FILENAME
+
+    if not config.resume and responses_path.exists():
+        responses_path.unlink()
+
+    existing_records = load_recorded_responses(responses_path) if config.resume else ()
+    completed_ids = {record.attempt_id for record in existing_records if record.status != "error"}
+
+    _write_stage1_meta(
+        config.output_dir,
+        Stage1RunMetadata(
+            bank_name=loaded_bank.manifest.bank_name,
+            profile=config.profile,
+            model=config.model,
+            base_url=normalized_url,
+            reference_model=config.reference_model,
+            max_tasks=config.max_tasks,
+            temperature=config.temperature,
+            max_output_tokens=config.max_output_tokens,
+            concurrency=config.concurrency,
+            created_utc=datetime.now(UTC).isoformat(),
+        ),
+    )
+
+    pending: Sequence[ScheduledAttempt] = tuple(
+        attempt for attempt in loaded_bank.attempts if attempt.attempt_id not in completed_ids
+    )
+    if pending:
+        headers = {"User-Agent": MEASURED_USER_AGENT}
+        if config.api_key is not None:
+            headers["Authorization"] = f"Bearer {config.api_key.get_secret_value()}"
+        runner = _Stage1Runner(
+            config=config,
+            normalized_url=normalized_url,
+            headers=headers,
+            responses_path=responses_path,
+            write_lock=asyncio.Lock(),
+        )
+        semaphore = asyncio.Semaphore(config.concurrency)
+        timeout = httpx.Timeout(config.timeout_seconds, connect=30.0)
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            tasks = [runner.execute_attempt(client, semaphore, attempt) for attempt in pending]
+            await asyncio.gather(*tasks)
+
+    all_records = load_recorded_responses(responses_path)
+    scheduled_order = {attempt.attempt_id: idx for idx, attempt in enumerate(loaded_bank.attempts)}
+    ordered = tuple(
+        sorted(
+            (record for record in all_records if record.attempt_id in scheduled_order),
+            key=lambda record: scheduled_order[record.attempt_id],
+        )
+    )
+    return loaded_bank, ordered

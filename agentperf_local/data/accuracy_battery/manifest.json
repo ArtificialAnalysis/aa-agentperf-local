@@ -1,0 +1,231 @@
+{
+  "schema_version": "1.0.0",
+  "bank_name": "deployment-accuracy-battery-v3.2-public",
+  "public_only": true,
+  "profiles": {
+    "standard_local": {
+      "hle": {
+        "file": "hle_60_ids.json",
+        "distribution": "huggingface",
+        "source_repo": "cais/hle",
+        "source_split": "test",
+        "requires_hf_auth": true,
+        "count": 60,
+        "repeats": 2,
+        "sha256": "39517658d1b4936d928f80c3512aeffa4ef32d2e45134c14b02e941d68f0aef1"
+      },
+      "ifbench": {
+        "file": "ifbench_60.jsonl",
+        "distribution": "bundled",
+        "count": 60,
+        "repeats": 2,
+        "sha256": "3b67fe9ab821bf14e1e27101ebf1c1e71d01e27e4baa9ca908f721dfdbf4ecf2"
+      },
+      "omniscience_public": {
+        "file": "omniscience_public_150_ids.json",
+        "distribution": "huggingface",
+        "source_repo": "ArtificialAnalysis/AA-Omniscience-Public",
+        "source_split": "2.0.3",
+        "requires_hf_auth": false,
+        "count": 150,
+        "repeats": 1,
+        "sha256": "128bd62d4b7841ebe83a065ab6473cec84ac06234ee50f42be06e4883c12977e"
+      },
+      "bfcl_single_turn": {
+        "file": "bfcl_25.jsonl",
+        "distribution": "bundled",
+        "count": 25,
+        "repeats": 1,
+        "sha256": "da3205305a55626890fc9cb48751848e47c69f29327347abd3b84bec407467b2"
+      }
+    },
+    "small_local": {
+      "hle": {
+        "file": "hle_60_ids.json",
+        "distribution": "huggingface",
+        "source_repo": "cais/hle",
+        "source_split": "test",
+        "requires_hf_auth": true,
+        "count": 30,
+        "repeats": 1,
+        "sha256": "39517658d1b4936d928f80c3512aeffa4ef32d2e45134c14b02e941d68f0aef1"
+      },
+      "ifbench": {
+        "file": "ifbench_60.jsonl",
+        "distribution": "bundled",
+        "count": 60,
+        "repeats": 1,
+        "sha256": "3b67fe9ab821bf14e1e27101ebf1c1e71d01e27e4baa9ca908f721dfdbf4ecf2"
+      },
+      "omniscience_public": {
+        "file": "omniscience_public_150_ids.json",
+        "distribution": "huggingface",
+        "source_repo": "ArtificialAnalysis/AA-Omniscience-Public",
+        "source_split": "2.0.3",
+        "requires_hf_auth": false,
+        "count": 75,
+        "repeats": 1,
+        "sha256": "128bd62d4b7841ebe83a065ab6473cec84ac06234ee50f42be06e4883c12977e"
+      },
+      "bfcl_single_turn": {
+        "file": "bfcl_25.jsonl",
+        "distribution": "bundled",
+        "count": 25,
+        "repeats": 1,
+        "sha256": "da3205305a55626890fc9cb48751848e47c69f29327347abd3b84bec407467b2"
+      }
+    }
+  },
+  "stage0_references": [
+    {
+      "model_id": "qwen3.8-27b",
+      "reference_host_slug": "qwen3.8-27b-native-bf16",
+      "file": "stage0_refs/qwen3.8-27b.json.gz",
+      "sha256": "ed70f3f0f5462b70975a14b08a9314bf52cafe11111cea649ccab8e89df8e410",
+      "bytes_gz": 202801,
+      "n_documents": 12,
+      "n_positions": 96,
+      "native_repeat_floor": {
+        "all": 0.0,
+        "mid": 0.0,
+        "long": 0.0,
+        "p95": 0.0
+      }
+    },
+    {
+      "model_id": "qwen4-35b-a3b",
+      "reference_host_slug": "qwen4-35b-a3b-native-bf16",
+      "file": "stage0_refs/qwen4-35b-a3b.json.gz",
+      "sha256": "e053064cd2271fb1229b1cc18be5512ea32a1646a168774e54f9d1eee3971ebd",
+      "bytes_gz": 159296,
+      "n_documents": 12,
+      "n_positions": 96,
+      "native_repeat_floor": {
+        "all": 0.008171,
+        "mid": 0.008436,
+        "long": 0.007641,
+        "p95": 0.038783
+      }
+    },
+    {
+      "model_id": "qwen3.8-flash-next",
+      "reference_host_slug": "qwen3.8-flash-next-native-bf16",
+      "file": "stage0_refs/qwen3.8-flash-next.json.gz",
+      "sha256": "1c32777865a01a6261f112e78bea6a23d12fecc9ec7be07284c5790cdb48155d",
+      "bytes_gz": 185685,
+      "n_documents": 12,
+      "n_positions": 96,
+      "native_repeat_floor": {
+        "all": 0.021871,
+        "mid": 0.019184,
+        "long": 0.027244,
+        "p95": 0.070284
+      }
+    },
+    {
+      "model_id": "inkling-2-mini",
+      "reference_host_slug": "inkling-2-mini-native-bf16",
+      "file": "stage0_refs/inkling-2-mini.json.gz",
+      "sha256": "6db461f71858ea007ecc098c3eedfe8672f8d444a6aa534cee8309a20b8be016",
+      "bytes_gz": 205675,
+      "n_documents": 12,
+      "n_positions": 96,
+      "native_repeat_floor": {
+        "all": 0.004004,
+        "mid": 0.004095,
+        "long": 0.00382,
+        "p95": 0.017409
+      }
+    }
+  ],
+  "gating": {
+    "stage_0": "Coding KLD (96 pos across 12 TB 2.1 trajectories: 8 mid 2k-6k + 4 long 10k-16k, step mode minus native repeat floor; Yellow mid/long >= 0.085 or p95 >= 0.30; Red mid/long >= 0.15, p95 >= 0.60, or hi-conf top1 < 95%; Option A: downgrade Stage 0 Red to Yellow if candidate self-repeat KL >= 0.05)",
+    "stage_1_red_z": 2.58,
+    "stage_1_yellow_z": 1.8,
+    "yellow_confirm_multiplier": 2,
+    "output_token_ratio_red": 1.2,
+    "output_token_ci_low_red": 1.05,
+    "fail_rate_red_pct": 5.0,
+    "hallucination_policy": "Policy B (non-inferiority): RED if (delta_hall_pp - 15.0)/SE >= 2.58 (~+27pp obs on 150x1); YELLOW advisory if delta_hall_pp >= 12.0 and delta_hall_pp/SE >= 2.58",
+    "hall_red_margin_pp": 15.0,
+    "hall_yellow_min_pp": 12.0,
+    "stage_0_kl_yellow": 0.085,
+    "stage_0_kl_red": 0.15,
+    "stage_0_p95_yellow": 0.3,
+    "stage_0_p95_red": 0.6,
+    "stage_0_hiconf_red": 0.95,
+    "stage_0_cand_self_noise_downgrade": 0.05,
+    "stage_1_reasoning_yellow_z": -1.8,
+    "stage_1_reasoning_red_z": -2.58,
+    "stage_1_reasoning_confirm_extra_reps": 4,
+    "output_token_ratio_yellow_low": 0.65,
+    "output_token_ratio_yellow_high": 1.15,
+    "output_token_ratio_red_low": 0.5,
+    "output_token_ratio_red_high": 1.2,
+    "output_token_ci_yellow_band": [
+      0.97,
+      1.03
+    ],
+    "output_token_ci_red_band": [
+      0.95,
+      1.05
+    ],
+    "fail_rate_yellow_pct": 2.0,
+    "coding_fails_yellow_delta": 2,
+    "coding_fails_red_delta": 3,
+    "coding_tokens_red": 2.0,
+    "coding_tokens_ci_low_red": 1.1,
+    "bfcl_fails_red_abs": 6,
+    "bfcl_fails_red_delta": 5
+  },
+  "stage1_references": [
+    {
+      "model_id": "qwen3.8-27b",
+      "reference_label": "qwen3.8-27b-native-bf16",
+      "file": "stage1_refs/qwen3.8-27b.json",
+      "sha256": "6bc66dc7606b782c2bfdcc55e656fa48bec19ffa86bffd5ec440a208d985e030",
+      "coverage": {
+        "hle": 60,
+        "ifbench": 60,
+        "omniscience_public": 150,
+        "bfcl_single_turn": 25
+      }
+    },
+    {
+      "model_id": "qwen4-35b-a3b",
+      "reference_label": "qwen4-35b-a3b-native-bf16",
+      "file": "stage1_refs/qwen4-35b-a3b.json",
+      "sha256": "e492cc37e16838f5dc3bee8a10edd37bad87788ad2cc11367a39fbcdf6679b3a",
+      "coverage": {
+        "hle": 24,
+        "ifbench": 24,
+        "omniscience_public": 32,
+        "bfcl_single_turn": 25
+      }
+    },
+    {
+      "model_id": "qwen3.8-flash-next",
+      "reference_label": "qwen3.8-flash-next-native-bf16",
+      "file": "stage1_refs/qwen3.8-flash-next.json",
+      "sha256": "fd7d938ff6fbbbfec1da2d25301eadb32f2adfcc4dda53fb4fa036ba4798b9e3",
+      "coverage": {
+        "hle": 42,
+        "ifbench": 60,
+        "omniscience_public": 150,
+        "bfcl_single_turn": 25
+      }
+    },
+    {
+      "model_id": "inkling-2-mini",
+      "reference_label": "inkling-2-mini-native-bf16",
+      "file": "stage1_refs/inkling-2-mini.json",
+      "sha256": "3d3b1cecc2e23e0189469ec2aec11fc5d9ed8a51de4408a425fb95ab3beb6c03",
+      "coverage": {
+        "hle": 38,
+        "ifbench": 60,
+        "omniscience_public": 150,
+        "bfcl_single_turn": 25
+      }
+    }
+  ]
+}
