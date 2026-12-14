@@ -37,6 +37,15 @@
         "count": 25,
         "repeats": 1,
         "sha256": "da3205305a55626890fc9cb48751848e47c69f29327347abd3b84bec407467b2"
+      },
+      "terminalbench_v2_1": {
+        "file": "terminalbench_8_ids.json",
+        "distribution": "harbor",
+        "source_repo": "terminal-bench/terminal-bench-2-1@6",
+        "requires_docker": true,
+        "count": 8,
+        "repeats": 1,
+        "sha256": "1e2af203d967dd3bcce92675e99c75b8433cb639b852fb4320ad55ea150ec5f3"
       }
     },
     "small_local": {
@@ -183,48 +192,52 @@
       "model_id": "qwen3.8-27b",
       "reference_label": "qwen3.8-27b-native-bf16",
       "file": "stage1_refs/qwen3.8-27b.json",
-      "sha256": "6bc66dc7606b782c2bfdcc55e656fa48bec19ffa86bffd5ec440a208d985e030",
+      "sha256": "e74d97e8618d5e11c12328645f5c04847b62b78174dc87029b1b464bec8c5b64",
       "coverage": {
         "hle": 60,
         "ifbench": 60,
         "omniscience_public": 150,
-        "bfcl_single_turn": 25
+        "bfcl_single_turn": 25,
+        "terminalbench_v2_1": 8
       }
     },
     {
       "model_id": "qwen4-35b-a3b",
       "reference_label": "qwen4-35b-a3b-native-bf16",
       "file": "stage1_refs/qwen4-35b-a3b.json",
-      "sha256": "e492cc37e16838f5dc3bee8a10edd37bad87788ad2cc11367a39fbcdf6679b3a",
+      "sha256": "9d57343e986ca116c87bdee4b5e6bfb028eefd51e3809d284121190593b9f0a8",
       "coverage": {
         "hle": 24,
         "ifbench": 24,
         "omniscience_public": 32,
-        "bfcl_single_turn": 25
+        "bfcl_single_turn": 25,
+        "terminalbench_v2_1": 8
       }
     },
     {
       "model_id": "qwen3.8-flash-next",
       "reference_label": "qwen3.8-flash-next-native-bf16",
       "file": "stage1_refs/qwen3.8-flash-next.json",
-      "sha256": "fd7d938ff6fbbbfec1da2d25301eadb32f2adfcc4dda53fb4fa036ba4798b9e3",
+      "sha256": "0885ec90cd9a38adef54657f6447fe1fc94c0b9cf6e840bc9f4540cba25b8bf3",
       "coverage": {
         "hle": 42,
         "ifbench": 60,
         "omniscience_public": 150,
-        "bfcl_single_turn": 25
+        "bfcl_single_turn": 25,
+        "terminalbench_v2_1": 8
       }
     },
     {
       "model_id": "inkling-2-mini",
       "reference_label": "inkling-2-mini-native-bf16",
       "file": "stage1_refs/inkling-2-mini.json",
-      "sha256": "3d3b1cecc2e23e0189469ec2aec11fc5d9ed8a51de4408a425fb95ab3beb6c03",
+      "sha256": "28e024166da09ee04634775069ee4fca42abf0af5aa5e6fa37eeaa4a9eb56f82",
       "coverage": {
         "hle": 38,
         "ifbench": 60,
         "omniscience_public": 150,
-        "bfcl_single_turn": 25
+        "bfcl_single_turn": 25,
+        "terminalbench_v2_1": 8
       }
     }
   ]

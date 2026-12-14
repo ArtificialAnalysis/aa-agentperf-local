@@ -13,8 +13,8 @@ ACCURACY_SCHEMA_VERSION = "1.0.0"
 
 type BatteryProfile = Literal["standard", "small"]
 type ManifestProfileKey = Literal["standard_local", "small_local"]
-type EvalName = Literal["hle", "ifbench", "omniscience_public", "bfcl_single_turn"]
-type EvalDistribution = Literal["bundled", "huggingface"]
+type EvalName = Literal["hle", "ifbench", "omniscience_public", "bfcl_single_turn", "terminalbench_v2_1"]
+type EvalDistribution = Literal["bundled", "huggingface", "harbor"]
 type GateStatus = Literal["GREEN", "YELLOW", "RED", "PENDING"]
 type AttemptStatus = Literal["completed", "error", "truncated"]
 type OmniscienceGradeLetter = Literal["A", "B", "C", "D"]
@@ -24,7 +24,13 @@ type Stage0Workload = Literal["coding_mid", "coding_long", "coding", "reasoning"
 type VerbosityBaselineSource = Literal["native_reference", "mixed", "cross_model_median"]
 
 BATTERY_PROFILES: tuple[BatteryProfile, ...] = ("standard", "small")
-EVAL_NAMES: tuple[EvalName, ...] = ("hle", "ifbench", "omniscience_public", "bfcl_single_turn")
+EVAL_NAMES: tuple[EvalName, ...] = (
+    "hle",
+    "ifbench",
+    "omniscience_public",
+    "bfcl_single_turn",
+    "terminalbench_v2_1",
+)
 
 
 def _require_finite(value: float, label: str) -> None:
@@ -40,6 +46,7 @@ class ProfileEvalSpec(BaseModel, frozen=True):
     source_repo: str | None = None
     source_split: str | None = None
     requires_hf_auth: bool = False
+    requires_docker: bool = False
     count: int
     repeats: int
     sha256: str
@@ -56,22 +63,34 @@ class ProfileEvalSpec(BaseModel, frozen=True):
 
 
 class ProfileSpec(BaseModel, frozen=True):
-    """Hold the four public evaluation slices for one profile."""
+    """Hold the public evaluation slices for one profile."""
 
     hle: ProfileEvalSpec
     ifbench: ProfileEvalSpec
     omniscience_public: ProfileEvalSpec
     bfcl_single_turn: ProfileEvalSpec
+    terminalbench_v2_1: ProfileEvalSpec | None = None
 
-    def eval_spec(self, eval_name: EvalName) -> ProfileEvalSpec:
-        """Return the slice specification for one named evaluation."""
+    def eval_spec(self, eval_name: EvalName) -> ProfileEvalSpec | None:
+        """Return the slice specification for one named evaluation, or None if absent from this profile."""
         if eval_name == "hle":
             return self.hle
         if eval_name == "ifbench":
             return self.ifbench
         if eval_name == "omniscience_public":
             return self.omniscience_public
-        return self.bfcl_single_turn
+        if eval_name == "bfcl_single_turn":
+            return self.bfcl_single_turn
+        return self.terminalbench_v2_1
+
+    def iter_eval_specs(self) -> tuple[tuple[EvalName, ProfileEvalSpec], ...]:
+        """Return all populated `(eval_name, spec)` pairs in canonical order."""
+        items: list[tuple[EvalName, ProfileEvalSpec]] = []
+        for eval_name in EVAL_NAMES:
+            spec = self.eval_spec(eval_name)
+            if spec is not None:
+                items.append((eval_name, spec))
+        return tuple(items)
 
 
 class ManifestProfiles(BaseModel, frozen=True):
@@ -190,22 +209,25 @@ class Stage1RefEval(BaseModel, frozen=True):
 
 
 class Stage1RefEvals(BaseModel, frozen=True):
-    """Hold the four evaluation baseline tables for one Stage 1 reference model."""
+    """Hold evaluation baseline tables for one Stage 1 reference model."""
 
     hle: Stage1RefEval
     ifbench: Stage1RefEval
     omniscience_public: Stage1RefEval
     bfcl_single_turn: Stage1RefEval
+    terminalbench_v2_1: Stage1RefEval | None = None
 
-    def for_eval(self, eval_name: EvalName) -> Stage1RefEval:
-        """Return the reference table for one named evaluation."""
+    def for_eval(self, eval_name: EvalName) -> Stage1RefEval | None:
+        """Return the reference table for one named evaluation, or None if unavailable."""
         if eval_name == "hle":
             return self.hle
         if eval_name == "ifbench":
             return self.ifbench
         if eval_name == "omniscience_public":
             return self.omniscience_public
-        return self.bfcl_single_turn
+        if eval_name == "bfcl_single_turn":
+            return self.bfcl_single_turn
+        return self.terminalbench_v2_1
 
 
 class Stage1ReferenceBundle(BaseModel, frozen=True):
@@ -262,6 +284,28 @@ class OmniscienceIdManifest(BaseModel, frozen=True):
     source_split: str
     requires_hf_auth: bool
     tasks: tuple[OmniscienceTaskIdEntry, ...]
+
+
+class TerminalBenchTaskIdEntry(BaseModel, frozen=True):
+    """Identify one frozen Terminal-Bench 2.1 task executed via Harbor and Docker."""
+
+    id_aa: str
+    rank: int
+    small_slice: bool
+    cross_model_median_tokens: float
+
+
+class TerminalBenchIdManifest(BaseModel, frozen=True):
+    """Represent the bundled `terminalbench_8_ids.json` Harbor task list."""
+
+    schema_version: str
+    eval: Literal["terminalbench_v2_1"]
+    dataset_version: str
+    harbor_dataset: str
+    agent: str
+    environment: str
+    requires_docker: bool
+    tasks: tuple[TerminalBenchTaskIdEntry, ...]
 
 
 class GatingConfig(BaseModel, frozen=True):
@@ -644,6 +688,21 @@ class OmniscienceJudgeGrade(BaseModel, frozen=True):
     error: str | None = None
 
 
+class TerminalBenchGrade(BaseModel, frozen=True):
+    """Store the Harbor verifier result for one Terminal-Bench 2.1 task trial."""
+
+    attempt_id: str
+    id_aa: str
+    repeat_index: int
+    passed: bool
+    reward: float
+    output_tokens: int | None = None
+    input_tokens: int | None = None
+    trial_name: str | None = None
+    error_type: str | None = None
+    error_message: str | None = None
+
+
 class VerbositySummary(BaseModel, frozen=True):
     """Summarize paired output-token ratio against native reference or cross-model medians."""
 
@@ -722,6 +781,26 @@ class OmniscienceSummary(BaseModel, frozen=True):
     reasons: tuple[str, ...]
 
 
+class TerminalBenchSummary(BaseModel, frozen=True):
+    """Summarize Terminal-Bench 2.1 agentic coding pass counts, deltas, and token blowup gating."""
+
+    total_attempts: int
+    completed_attempts: int
+    graded_attempts: int
+    pass_count: int
+    fail_count: int
+    pass_rate: float | None
+    reference_matched_items: int = 0
+    reference_fail_count: float | None = None
+    delta_fails: float | None = None
+    coding_token_ratio: float | None = None
+    coding_token_ci95_low: float | None = None
+    coding_token_ci95_high: float | None = None
+    token_baseline_source: VerbosityBaselineSource | None = None
+    status: GateStatus
+    reasons: tuple[str, ...]
+
+
 class AccuracyReport(BaseModel, frozen=True):
     """Summarize the complete deployment accuracy battery verdict."""
 
@@ -740,6 +819,7 @@ class AccuracyReport(BaseModel, frozen=True):
     bfcl: EvalSummary
     hle: EvalSummary
     omniscience: OmniscienceSummary
+    terminalbench: TerminalBenchSummary
     judge_model: str | None = None
     pending_server_judging: bool
     created_utc: str
@@ -761,4 +841,5 @@ class AccuracySubmissionBundle(BaseModel, frozen=True):
     bfcl_grades: tuple[BfclGrade, ...]
     hle_grades: tuple[HleJudgeGrade, ...] = ()
     omniscience_grades: tuple[OmniscienceJudgeGrade, ...] = ()
+    terminalbench_grades: tuple[TerminalBenchGrade, ...] = ()
     created_utc: str

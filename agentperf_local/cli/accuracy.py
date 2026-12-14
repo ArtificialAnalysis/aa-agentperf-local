@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import sys
+from pathlib import Path
 
 from pydantic import SecretStr
 
 from agentperf_local.accuracy.bundle import (
+    LoadedStage1Bank,
     load_manifest,
     load_stage1_reference,
     resolve_bundle_dir,
@@ -23,6 +26,8 @@ from agentperf_local.accuracy.models import (
     HleJudgeGrade,
     OmniscienceJudgeGrade,
     Stage0Report,
+    Stage1AttemptRecord,
+    TerminalBenchGrade,
 )
 from agentperf_local.accuracy.scoring import (
     load_directory_inputs,
@@ -38,8 +43,15 @@ from agentperf_local.accuracy.stage0 import (
 from agentperf_local.accuracy.stage1 import (
     RESPONSES_FILENAME,
     Stage1RunConfig,
+    load_recorded_responses,
     run_stage1_generation,
     validate_stage1_resume,
+)
+from agentperf_local.accuracy.terminalbench import (
+    DEFAULT_TERMINALBENCH_CONCURRENCY,
+    TERMINALBENCH_GRADES_FILENAME,
+    TerminalBenchRunConfig,
+    run_terminalbench_tasks,
 )
 from agentperf_local.cli.options import print_json, read_api_key
 from agentperf_local.common.argparse_fields import (
@@ -125,6 +137,51 @@ def _read_optional_judge_config(namespace: argparse.Namespace) -> JudgeConfig | 
     )
 
 
+def _run_terminalbench_if_scheduled(
+    namespace: argparse.Namespace,
+    *,
+    bank: LoadedStage1Bank,
+    base_url: str,
+    model: str,
+    output_dir: Path,
+    api_key: SecretStr | None,
+    resume: bool,
+    skip_unavailable_evals: bool,
+) -> tuple[tuple[Stage1AttemptRecord, ...], tuple[TerminalBenchGrade, ...]]:
+    if not bank.terminalbench_tasks:
+        return (), ()
+    tb_concurrency = read_optional_integer(namespace, "terminalbench_concurrency")
+    effective_concurrency = (
+        tb_concurrency
+        if tb_concurrency is not None
+        else min(read_integer(namespace, "concurrency"), DEFAULT_TERMINALBENCH_CONCURRENCY)
+    )
+    tb_config = TerminalBenchRunConfig(
+        base_url=base_url,
+        model=model,
+        output_dir=output_dir,
+        api_key=api_key,
+        dataset=read_optional_string(namespace, "terminalbench_dataset"),
+        local_dataset_path=read_optional_path(namespace, "terminalbench_path"),
+        temperature=read_optional_number(namespace, "temperature"),
+        concurrency=max(1, effective_concurrency),
+        harbor_bin=read_optional_string(namespace, "harbor_bin"),
+        resume=resume,
+    )
+    try:
+        return run_terminalbench_tasks(
+            tb_config,
+            bank.terminalbench_tasks,
+            manifest=bank.terminalbench_manifest,
+        )
+    except RuntimeError as error:
+        if not skip_unavailable_evals:
+            raise
+        bank.skipped_evals["terminalbench_v2_1"] = str(error)
+        print(f"warning: skipping terminalbench_v2_1 ({error})", file=sys.stderr)
+        return (), ()
+
+
 def _list_refs_command(namespace: argparse.Namespace) -> int:
     bundle_dir = resolve_bundle_dir(read_optional_path(namespace, "bundle_dir"))
     verify = read_boolean(namespace, "verify")
@@ -186,9 +243,13 @@ def _stage0_command(namespace: argparse.Namespace) -> int:
 def _stage1_command(namespace: argparse.Namespace) -> int:
     output_dir = read_path(namespace, "output_dir")
     bundle_dir = read_optional_path(namespace, "bundle_dir")
+    base_url = read_string(namespace, "base_url")
     profile = _read_profile(namespace)
     model = read_string(namespace, "model")
+    api_key = read_api_key(namespace)
     reference_model = read_optional_string(namespace, "reference_model")
+    resume = read_boolean(namespace, "resume")
+    skip_unavailable = read_boolean(namespace, "skip_unavailable_evals")
     judge_config = _read_optional_judge_config(namespace)
     stage1_ref = (
         load_stage1_reference(reference_model, bundle_dir, verify_checksums=True)
@@ -197,24 +258,35 @@ def _stage1_command(namespace: argparse.Namespace) -> int:
     )
 
     config = Stage1RunConfig(
-        base_url=read_string(namespace, "base_url"),
+        base_url=base_url,
         model=model,
         output_dir=output_dir,
         profile=profile,
         reference_model=reference_model,
-        api_key=read_api_key(namespace),
+        api_key=api_key,
         bundle_dir=bundle_dir,
         evals=_read_optional_evals(namespace),
         dataset_options=_read_dataset_options(namespace),
-        skip_unavailable_evals=read_boolean(namespace, "skip_unavailable_evals"),
+        skip_unavailable_evals=skip_unavailable,
         concurrency=read_integer(namespace, "concurrency"),
         max_tasks=read_optional_integer(namespace, "max_tasks"),
         max_output_tokens=read_optional_integer(namespace, "max_output_tokens"),
         temperature=read_optional_number(namespace, "temperature"),
         timeout_seconds=read_number(namespace, "timeout_seconds"),
-        resume=read_boolean(namespace, "resume"),
+        resume=resume,
     )
-    bank, responses = asyncio.run(run_stage1_generation(config))
+    bank, http_responses = asyncio.run(run_stage1_generation(config))
+    tb_responses, tb_grades = _run_terminalbench_if_scheduled(
+        namespace,
+        bank=bank,
+        base_url=base_url,
+        model=model,
+        output_dir=output_dir,
+        api_key=api_key,
+        resume=resume,
+        skip_unavailable_evals=skip_unavailable,
+    )
+    responses = (*http_responses, *tb_responses) if tb_responses else http_responses
 
     hle_grades: tuple[HleJudgeGrade, ...] = ()
     omni_grades: tuple[OmniscienceJudgeGrade, ...] = ()
@@ -236,16 +308,20 @@ def _stage1_command(namespace: argparse.Namespace) -> int:
         stage1_ref=stage1_ref,
         hle_grades=hle_grades,
         omniscience_grades=omni_grades,
+        terminalbench_grades=tb_grades,
         judge_model=None if judge_config is None else judge_config.model,
     )
     report_path, submission_path = write_scoring_artifacts(output_dir, report, submission)
+    artifacts: JsonObject = {
+        "responses": str(output_dir / RESPONSES_FILENAME),
+        "accuracy_report": str(report_path),
+        "accuracy_submission": str(submission_path),
+    }
+    if tb_grades:
+        artifacts["terminalbench_grades"] = str(output_dir / TERMINALBENCH_GRADES_FILENAME)
     output: JsonObject = {
         "report": normalize_json_object(report.model_dump(mode="json")),
-        "artifacts": {
-            "responses": str(output_dir / RESPONSES_FILENAME),
-            "accuracy_report": str(report_path),
-            "accuracy_submission": str(submission_path),
-        },
+        "artifacts": artifacts,
     }
     if bank.skipped_evals:
         output["skipped_evals"] = {str(key): value for key, value in bank.skipped_evals.items()}
@@ -263,6 +339,7 @@ def _run_command(namespace: argparse.Namespace) -> int:
     reference_model = read_optional_string(namespace, "reference_model")
     skip_stage0 = read_boolean(namespace, "skip_stage0")
     resume = read_boolean(namespace, "resume")
+    skip_unavailable = read_boolean(namespace, "skip_unavailable_evals")
     judge_config = _read_optional_judge_config(namespace)
 
     if resume:
@@ -310,15 +387,37 @@ def _run_command(namespace: argparse.Namespace) -> int:
         bundle_dir=bundle_dir,
         evals=_read_optional_evals(namespace),
         dataset_options=_read_dataset_options(namespace),
-        skip_unavailable_evals=read_boolean(namespace, "skip_unavailable_evals"),
+        skip_unavailable_evals=skip_unavailable,
         concurrency=read_integer(namespace, "concurrency"),
         max_tasks=read_optional_integer(namespace, "max_tasks"),
         max_output_tokens=read_optional_integer(namespace, "max_output_tokens"),
         temperature=read_optional_number(namespace, "temperature"),
         timeout_seconds=read_number(namespace, "timeout_seconds"),
-        resume=read_boolean(namespace, "resume"),
+        resume=resume,
     )
-    bank, responses = asyncio.run(run_stage1_generation(stage1_config))
+    bank, http_responses = asyncio.run(run_stage1_generation(stage1_config))
+    tb_responses, tb_grades = _run_terminalbench_if_scheduled(
+        namespace,
+        bank=bank,
+        base_url=base_url,
+        model=model,
+        output_dir=output_dir,
+        api_key=api_key,
+        resume=resume,
+        skip_unavailable_evals=skip_unavailable,
+    )
+    if tb_responses:
+        # Preserve merged responses in scheduled order, including any previously resumed records.
+        recorded_by_id = {
+            record.attempt_id: record for record in load_recorded_responses(output_dir / RESPONSES_FILENAME)
+        }
+        responses = tuple(
+            recorded_by_id[record.attempt_id]
+            for record in (*http_responses, *tb_responses)
+            if record.attempt_id in recorded_by_id
+        )
+    else:
+        responses = http_responses
 
     hle_grades: tuple[HleJudgeGrade, ...] = ()
     omni_grades: tuple[OmniscienceJudgeGrade, ...] = ()
@@ -341,6 +440,7 @@ def _run_command(namespace: argparse.Namespace) -> int:
         stage1_ref=stage1_ref,
         hle_grades=hle_grades,
         omniscience_grades=omni_grades,
+        terminalbench_grades=tb_grades,
         judge_model=None if judge_config is None else judge_config.model,
     )
     report_path, submission_path = write_scoring_artifacts(output_dir, report, submission)
@@ -352,6 +452,8 @@ def _run_command(namespace: argparse.Namespace) -> int:
     if stage0_report is not None:
         artifacts["stage0_report"] = str(output_dir / STAGE0_REPORT_FILENAME)
         artifacts["stage0_positions"] = str(output_dir / STAGE0_POSITIONS_FILENAME)
+    if tb_grades:
+        artifacts["terminalbench_grades"] = str(output_dir / TERMINALBENCH_GRADES_FILENAME)
     output: JsonObject = {"report": normalize_json_object(report.model_dump(mode="json")), "artifacts": artifacts}
     if bank.skipped_evals:
         output["skipped_evals"] = {str(key): value for key, value in bank.skipped_evals.items()}
@@ -368,14 +470,16 @@ def _score_command(namespace: argparse.Namespace) -> int:
     dataset_options = _read_dataset_options(namespace)
     skip_unavailable = read_boolean(namespace, "skip_unavailable_evals")
 
-    bank, candidate_model, responses, stage0_report, stage1_ref, hle_grades, omni_grades = load_directory_inputs(
-        output_dir,
-        bundle_dir=bundle_dir,
-        profile_override=profile_override,
-        reference_model_override=reference_model_override,
-        dataset_options=dataset_options,
-        require_prompts=judge_config is not None,
-        skip_unavailable_evals=skip_unavailable,
+    bank, candidate_model, responses, stage0_report, stage1_ref, hle_grades, omni_grades, tb_grades = (
+        load_directory_inputs(
+            output_dir,
+            bundle_dir=bundle_dir,
+            profile_override=profile_override,
+            reference_model_override=reference_model_override,
+            dataset_options=dataset_options,
+            require_prompts=judge_config is not None,
+            skip_unavailable_evals=skip_unavailable,
+        )
     )
 
     if judge_config is not None:
@@ -397,6 +501,7 @@ def _score_command(namespace: argparse.Namespace) -> int:
         stage1_ref=stage1_ref,
         hle_grades=hle_grades,
         omniscience_grades=omni_grades,
+        terminalbench_grades=tb_grades,
         judge_model=None if judge_config is None else judge_config.model,
     )
     report_path, submission_path = write_scoring_artifacts(output_dir, report, submission)

@@ -8,6 +8,7 @@ Modules:
 - `ifbench_grader`: deterministic local verifier for all bundled IFBench instructions.
 - `bfcl_grader`: OpenAI tool schema conversion and deterministic AST verifier for single-turn BFCL tasks.
 - `stage1`: async OpenAI-compatible Stage 1 runner with durable JSONL checkpointing and resume.
+- `terminalbench`: Harbor + Docker runner and result parser for Terminal-Bench 2.1 coding tasks.
 - `judge`: optional OpenAI-compatible LLM judge for HLE and Public Omniscience.
 - `scoring`: verbosity, validity, deterministic grading, per-model reference gating, and submission bundle assembly.
 """

@@ -2401,6 +2401,52 @@
           "median_output_tokens": 134.0
         }
       }
+    },
+    "terminalbench_v2_1": {
+      "coverage": 8,
+      "total_tasks": 8,
+      "tasks": {
+        "mteb-retrieve": {
+          "n_attempts": 3,
+          "pass_rate": 0.333333,
+          "median_output_tokens": 9668.0
+        },
+        "fix-code-vulnerability": {
+          "n_attempts": 29,
+          "pass_rate": 1.0,
+          "median_output_tokens": 6815.0
+        },
+        "log-summary-date-ranges": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 10678.0
+        },
+        "vulnerable-secret": {
+          "n_attempts": 29,
+          "pass_rate": 1.0,
+          "median_output_tokens": 7093.0
+        },
+        "nginx-request-logging": {
+          "n_attempts": 3,
+          "pass_rate": 0.666667,
+          "median_output_tokens": 12648.0
+        },
+        "sqlite-with-gcov": {
+          "n_attempts": 3,
+          "pass_rate": 0.666667,
+          "median_output_tokens": 12293.0
+        },
+        "kv-store-grpc": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 4194.0
+        },
+        "constraints-scheduling": {
+          "n_attempts": 16,
+          "pass_rate": 1.0,
+          "median_output_tokens": 13855.5
+        }
+      }
     }
   }
 }

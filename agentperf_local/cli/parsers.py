@@ -542,12 +542,18 @@ def _add_accuracy_stage1_flags(parser: argparse.ArgumentParser) -> None:
         "--profile",
         choices=BATTERY_PROFILES,
         default="standard",
-        help="public accuracy battery profile: standard (295 tasks / 415 attempts) or small (190 attempts)",
+        help=(
+            "public accuracy battery profile: standard (303 tasks / 423 attempts, includes Terminal-Bench 2.1 "
+            "via Docker) or small (190 attempts, HTTP-only)"
+        ),
     )
     parser.add_argument(
         "--evals",
         default=None,
-        help="comma-separated subset of evals to run (hle,ifbench,omniscience_public,bfcl_single_turn)",
+        help=(
+            "comma-separated subset of evals to run "
+            "(hle,ifbench,omniscience_public,bfcl_single_turn,terminalbench_v2_1)"
+        ),
     )
     parser.add_argument(
         "--concurrency",
@@ -573,6 +579,28 @@ def _add_accuracy_stage1_flags(parser: argparse.ArgumentParser) -> None:
         action=argparse.BooleanOptionalAction,
         default=True,
         help="resume from existing responses.jsonl checkpoints in --output-dir",
+    )
+    parser.add_argument(
+        "--terminalbench-dataset",
+        default=None,
+        help="override Harbor dataset spec for Terminal-Bench 2.1 (default: terminal-bench/terminal-bench-2-1@6)",
+    )
+    parser.add_argument(
+        "--terminalbench-path",
+        type=nonempty_path,
+        default=None,
+        help="optional local Terminal-Bench 2.1 dataset directory passed to Harbor --path",
+    )
+    parser.add_argument(
+        "--terminalbench-concurrency",
+        type=int,
+        default=None,
+        help="maximum concurrent Docker containers for Terminal-Bench 2.1 (default: min(--concurrency, 4))",
+    )
+    parser.add_argument(
+        "--harbor-bin",
+        default=None,
+        help="optional explicit path to the harbor executable (default: harbor on PATH or uvx --from harbor harbor)",
     )
     _add_accuracy_dataset_flags(parser)
 

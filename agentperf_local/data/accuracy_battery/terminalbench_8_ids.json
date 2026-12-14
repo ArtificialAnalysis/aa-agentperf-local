@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0.0",
+  "eval": "terminalbench_v2_1",
+  "dataset_version": "2.1",
+  "harbor_dataset": "terminal-bench/terminal-bench-2-1@6",
+  "agent": "terminus-2",
+  "environment": "docker",
+  "requires_docker": true,
+  "tasks": [
+    {
+      "id_aa": "mteb-retrieve",
+      "rank": 0,
+      "small_slice": false,
+      "cross_model_median_tokens": 7079.6
+    },
+    {
+      "id_aa": "fix-code-vulnerability",
+      "rank": 1,
+      "small_slice": false,
+      "cross_model_median_tokens": 7264.5
+    },
+    {
+      "id_aa": "log-summary-date-ranges",
+      "rank": 2,
+      "small_slice": false,
+      "cross_model_median_tokens": 4951.5
+    },
+    {
+      "id_aa": "vulnerable-secret",
+      "rank": 3,
+      "small_slice": false,
+      "cross_model_median_tokens": 8867.0
+    },
+    {
+      "id_aa": "nginx-request-logging",
+      "rank": 4,
+      "small_slice": false,
+      "cross_model_median_tokens": 7811.7
+    },
+    {
+      "id_aa": "sqlite-with-gcov",
+      "rank": 5,
+      "small_slice": false,
+      "cross_model_median_tokens": 13197.6
+    },
+    {
+      "id_aa": "kv-store-grpc",
+      "rank": 6,
+      "small_slice": false,
+      "cross_model_median_tokens": 7787.3
+    },
+    {
+      "id_aa": "constraints-scheduling",
+      "rank": 7,
+      "small_slice": false,
+      "cross_model_median_tokens": 10974.2
+    }
+  ]
+}

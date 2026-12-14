@@ -32,6 +32,8 @@ from agentperf_local.accuracy.models import (
     Stage0ReferenceEntry,
     Stage1ReferenceBundle,
     Stage1ReferenceEntry,
+    TerminalBenchIdManifest,
+    TerminalBenchTaskIdEntry,
 )
 from agentperf_local.common.identity import sha256_bytes
 from agentperf_local.common.models import read_record
@@ -54,6 +56,8 @@ class LoadedStage1Bank:
     omniscience_tasks: tuple[OmniscienceTask, ...]
     bfcl_tasks: tuple[BfclTask, ...]
     attempts: tuple[ScheduledAttempt, ...]
+    terminalbench_tasks: tuple[TerminalBenchTaskIdEntry, ...] = ()
+    terminalbench_manifest: TerminalBenchIdManifest | None = None
     skipped_evals: dict[EvalName, str] = field(default_factory=dict)
 
     def hle_by_id(self) -> dict[str, HleTask]:
@@ -67,6 +71,9 @@ class LoadedStage1Bank:
 
     def bfcl_by_id(self) -> dict[str, BfclTask]:
         return {task.id_aa: task for task in self.bfcl_tasks}
+
+    def terminalbench_by_id(self) -> dict[str, TerminalBenchTaskIdEntry]:
+        return {task.id_aa: task for task in self.terminalbench_tasks}
 
 
 def resolve_bundle_dir(bundle_dir: Path | None = None) -> Path:
@@ -106,8 +113,7 @@ def verify_bundle_checksums(bundle_dir: Path, manifest: BatteryManifest) -> dict
     seen_files: dict[str, str] = {}
     for profile in ("standard", "small"):
         profile_spec = manifest.profiles.for_profile(profile)
-        for eval_name in EVAL_NAMES:
-            spec = profile_spec.eval_spec(eval_name)
+        for _eval_name, spec in profile_spec.iter_eval_specs():
             previous = seen_files.get(spec.file)
             if previous is not None and previous != spec.sha256:
                 raise ValueError(f"manifest lists conflicting checksums for {spec.file}")
@@ -231,6 +237,23 @@ def load_omniscience_id_manifest(bundle_dir: Path, spec: ProfileEvalSpec) -> Omn
     return read_record(OmniscienceIdManifest, path.read_bytes(), str(path))
 
 
+def load_terminalbench_id_manifest(
+    bundle_dir: Path | None = None,
+    *,
+    verify_checksums: bool = False,
+) -> TerminalBenchIdManifest:
+    """Load the bundled `terminalbench_8_ids.json` Harbor task manifest."""
+    root = resolve_bundle_dir(bundle_dir)
+    manifest = load_manifest(root, verify_checksums=False)
+    tb_spec = manifest.profiles.standard_local.terminalbench_v2_1
+    if tb_spec is None:
+        raise ValueError("manifest does not declare a terminalbench_v2_1 slice")
+    if verify_checksums:
+        _verify_file_sha256(root, tb_spec.file, tb_spec.sha256)
+    path = _resolve_relative_path(root, tb_spec.file)
+    return read_record(TerminalBenchIdManifest, path.read_bytes(), str(path))
+
+
 def make_attempt_id(eval_name: EvalName, id_aa: str, repeat_index: int) -> str:
     """Build the stable identifier for one task attempt."""
     return f"{eval_name}:{id_aa}:r{repeat_index}"
@@ -261,7 +284,7 @@ def load_stage1_bank(
     skip_unavailable_evals: bool = False,
     require_prompts: bool = True,
 ) -> LoadedStage1Bank:
-    """Load Stage 1 public task banks (bundled + runtime HF resolution) and build the attempt schedule."""
+    """Load Stage 1 public task banks (bundled + runtime HF + Harbor TB IDs) and build the attempt schedule."""
     if max_tasks is not None and max_tasks < 1:
         raise ValueError("max_tasks must be at least 1")
     root = resolve_bundle_dir(bundle_dir)
@@ -313,6 +336,19 @@ def load_stage1_bank(
                 raise
             skipped_evals["omniscience_public"] = str(error)
             print(f"warning: skipping omniscience_public ({error})", file=sys.stderr)
+
+    terminalbench_manifest: TerminalBenchIdManifest | None = None
+    terminalbench_tasks: tuple[TerminalBenchTaskIdEntry, ...] = ()
+    tb_spec = profile_spec.terminalbench_v2_1
+    if "terminalbench_v2_1" in selected_evals and tb_spec is not None:
+        tb_path = _resolve_relative_path(root, tb_spec.file)
+        terminalbench_manifest = read_record(TerminalBenchIdManifest, tb_path.read_bytes(), str(tb_path))
+        if len(terminalbench_manifest.tasks) < tb_spec.count:
+            raise ValueError(
+                f"{tb_spec.file}: profile {profile} requires {tb_spec.count} tasks, "
+                f"found {len(terminalbench_manifest.tasks)}"
+            )
+        terminalbench_tasks = terminalbench_manifest.tasks[: tb_spec.count]
 
     attempts: list[ScheduledAttempt] = []
 
@@ -378,30 +414,39 @@ def load_stage1_bank(
             )
 
     if max_tasks is not None:
-        # Interleave eval slices when capping via --max-tasks so smoke runs exercise every active eval.
+        # Interleave active eval slices when capping via --max-tasks so smoke runs exercise every active eval.
         by_eval: dict[EvalName, list[ScheduledAttempt]] = {
             "ifbench": [],
             "bfcl_single_turn": [],
             "hle": [],
             "omniscience_public": [],
+            "terminalbench_v2_1": [],
         }
         for attempt in attempts:
             by_eval[attempt.eval_name].append(attempt)
         interleaved: list[ScheduledAttempt] = []
+        picked_tb: list[TerminalBenchTaskIdEntry] = []
         index = 0
-        while len(interleaved) < max_tasks:
+        total_picked = 0
+        while total_picked < max_tasks:
             added = False
             for eval_name in ("ifbench", "bfcl_single_turn", "hle", "omniscience_public"):
                 bucket = by_eval[eval_name]
                 if index < len(bucket):
                     interleaved.append(bucket[index])
+                    total_picked += 1
                     added = True
-                    if len(interleaved) >= max_tasks:
+                    if total_picked >= max_tasks:
                         break
+            if total_picked < max_tasks and index < len(terminalbench_tasks):
+                picked_tb.append(terminalbench_tasks[index])
+                total_picked += 1
+                added = True
             if not added:
                 break
             index += 1
         attempts = interleaved
+        terminalbench_tasks = tuple(picked_tb)
 
     return LoadedStage1Bank(
         bundle_dir=root,
@@ -413,5 +458,7 @@ def load_stage1_bank(
         omniscience_tasks=omniscience_tasks,
         bfcl_tasks=bfcl_tasks,
         attempts=tuple(attempts),
+        terminalbench_tasks=terminalbench_tasks,
+        terminalbench_manifest=terminalbench_manifest,
         skipped_evals=skipped_evals,
     )

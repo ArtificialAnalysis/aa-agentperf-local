@@ -167,12 +167,15 @@ def test_list_refs_verifies_bundled_manifest_and_checksums(capsys: pytest.Captur
     output = orjson.loads(capsys.readouterr().out)
     assert output["public_only"] is True
     assert output["checksums_verified"] is True
-    assert output["verified_files"] == 12
+    assert output["verified_files"] == 13
     assert output["profiles"]["standard"]["hle"]["distribution"] == "huggingface"
     assert output["profiles"]["standard"]["hle"]["source_repo"] == "cais/hle"
     assert output["profiles"]["standard"]["omniscience_public"]["distribution"] == "huggingface"
     assert output["profiles"]["standard"]["ifbench"]["distribution"] == "bundled"
     assert output["profiles"]["standard"]["bfcl_single_turn"]["distribution"] == "bundled"
+    assert output["profiles"]["standard"]["terminalbench_v2_1"]["distribution"] == "harbor"
+    assert output["profiles"]["standard"]["terminalbench_v2_1"]["requires_docker"] is True
+    assert output["profiles"]["small"]["terminalbench_v2_1"] is None
     ref0_ids = [entry["model_id"] for entry in output["stage0_references"]]
     ref1_ids = [entry["model_id"] for entry in output["stage1_references"]]
     expected_models = {"qwen3.8-27b", "qwen4-35b-a3b", "qwen3.8-flash-next", "inkling-2-mini"}

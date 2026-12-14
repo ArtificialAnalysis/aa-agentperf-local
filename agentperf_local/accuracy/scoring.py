@@ -45,6 +45,8 @@ from agentperf_local.accuracy.models import (
     Stage1AttemptRecord,
     Stage1ReferenceBundle,
     Stage1RunMetadata,
+    TerminalBenchGrade,
+    TerminalBenchSummary,
     VerbosityBaselineSource,
     VerbositySummary,
 )
@@ -53,6 +55,10 @@ from agentperf_local.accuracy.stage1 import (
     RESPONSES_FILENAME,
     STAGE1_META_FILENAME,
     load_recorded_responses,
+)
+from agentperf_local.accuracy.terminalbench import (
+    TERMINALBENCH_GRADES_FILENAME,
+    load_terminalbench_grades,
 )
 from agentperf_local.common.models import read_record
 
@@ -77,6 +83,8 @@ def is_unfinished_or_mangled(record: Stage1AttemptRecord) -> bool:
     """Return whether one Stage 1 attempt errored, truncated, or returned empty output."""
     if record.status != "completed":
         return True
+    if record.eval_name == "terminalbench_v2_1":
+        return False
     if record.eval_name == "bfcl_single_turn":
         return not record.tool_calls and not record.response_text.strip()
     return not record.response_text.strip()
@@ -120,13 +128,11 @@ def evaluate_run_validity(
     )
 
 
-def evaluate_verbosity(
+def _compute_paired_token_ratio(
     responses: Sequence[Stage1AttemptRecord],
-    gating: GatingConfig,
     *,
-    stage1_ref: Stage1ReferenceBundle | None = None,
-) -> VerbositySummary:
-    """Compute paired geometric-mean output-token ratio with 95% CI and asymmetric gating."""
+    stage1_ref: Stage1ReferenceBundle | None,
+) -> tuple[int, float | None, float | None, float | None, VerbosityBaselineSource]:
     by_item: dict[tuple[EvalName, str], list[float]] = defaultdict(list)
     medians: dict[tuple[EvalName, str], float] = {}
     used_native = False
@@ -140,7 +146,8 @@ def evaluate_verbosity(
         key = (record.eval_name, record.id_aa)
         baseline_tokens: float | None = None
         if stage1_ref is not None:
-            ref_task = stage1_ref.evals.for_eval(record.eval_name).tasks.get(record.id_aa)
+            ref_eval = stage1_ref.evals.for_eval(record.eval_name)
+            ref_task = None if ref_eval is None else ref_eval.tasks.get(record.id_aa)
             if ref_task is not None and ref_task.median_output_tokens > 0.0:
                 baseline_tokens = ref_task.median_output_tokens
                 used_native = True
@@ -165,15 +172,7 @@ def evaluate_verbosity(
     ]
     n = len(log_ratios)
     if n == 0:
-        return VerbositySummary(
-            paired_items=0,
-            geometric_mean_ratio=None,
-            ci95_low=None,
-            ci95_high=None,
-            baseline_source=baseline_source,
-            status="PENDING",
-            reasons=("no paired output-token counts available",),
-        )
+        return 0, None, None, None, baseline_source
 
     mean_log = statistics.fmean(log_ratios)
     ratio = math.exp(mean_log)
@@ -185,6 +184,28 @@ def evaluate_verbosity(
     else:
         ci_low = ratio
         ci_high = ratio
+    return n, ratio, ci_low, ci_high, baseline_source
+
+
+def evaluate_verbosity(
+    responses: Sequence[Stage1AttemptRecord],
+    gating: GatingConfig,
+    *,
+    stage1_ref: Stage1ReferenceBundle | None = None,
+) -> VerbositySummary:
+    """Compute paired geometric-mean output-token ratio across non-coding Stage 1 evals."""
+    non_coding = [record for record in responses if record.eval_name != "terminalbench_v2_1"]
+    n, ratio, ci_low, ci_high, baseline_source = _compute_paired_token_ratio(non_coding, stage1_ref=stage1_ref)
+    if n == 0 or ratio is None or ci_low is None or ci_high is None:
+        return VerbositySummary(
+            paired_items=0,
+            geometric_mean_ratio=None,
+            ci95_low=None,
+            ci95_high=None,
+            baseline_source=baseline_source,
+            status="PENDING",
+            reasons=("no paired output-token counts available",),
+        )
 
     red_low_band, red_high_band = gating.output_token_ci_red_band
     yellow_low_band, yellow_high_band = gating.output_token_ci_yellow_band
@@ -234,7 +255,10 @@ def _matched_binary_stats(
 ) -> tuple[int, float | None, float | None, list[tuple[float, int, float, int]]]:
     if stage1_ref is None:
         return 0, None, None, []
-    ref_tasks = stage1_ref.evals.for_eval(eval_name).tasks
+    ref_eval = stage1_ref.evals.for_eval(eval_name)
+    if ref_eval is None:
+        return 0, None, None, []
+    ref_tasks = ref_eval.tasks
     matched_rows: list[tuple[float, int, float, int]] = []
     for task_id, scores in item_scores.items():
         ref_task = ref_tasks.get(task_id)
@@ -548,6 +572,123 @@ def _summarize_omniscience(
     )
 
 
+def _summarize_terminalbench(
+    responses: Sequence[Stage1AttemptRecord],
+    grades: Sequence[TerminalBenchGrade],
+    gating: GatingConfig,
+    stage1_ref: Stage1ReferenceBundle | None,
+) -> TerminalBenchSummary:
+    tb_records = [record for record in responses if record.eval_name == "terminalbench_v2_1"]
+    grade_by_attempt = {grade.attempt_id: grade for grade in grades}
+
+    if not tb_records and not grades:
+        return TerminalBenchSummary(
+            total_attempts=0,
+            completed_attempts=0,
+            graded_attempts=0,
+            pass_count=0,
+            fail_count=0,
+            pass_rate=None,
+            status="PENDING",
+            reasons=(),
+        )
+
+    # Every Terminal-Bench attempt (including errored/unfinished trials) counts toward pass/fail.
+    attempt_outcomes: list[tuple[str, bool]] = []
+    if tb_records:
+        completed = sum(1 for record in tb_records if record.status == "completed")
+        for record in tb_records:
+            grade = grade_by_attempt.get(record.attempt_id)
+            passed = record.status == "completed" and grade is not None and grade.passed
+            attempt_outcomes.append((record.id_aa, passed))
+        total_attempts = len(tb_records)
+    else:
+        completed = sum(1 for grade in grades if grade.error_type is None)
+        for grade in grades:
+            attempt_outcomes.append((grade.id_aa, grade.error_type is None and grade.passed))
+        total_attempts = len(grades)
+
+    graded_attempts = len(attempt_outcomes)
+    pass_count = sum(1 for _, passed in attempt_outcomes if passed)
+    fail_count = graded_attempts - pass_count
+    pass_rate = round(pass_count / graded_attempts, 6) if graded_attempts > 0 else None
+
+    ref_matched_items = 0
+    ref_fail_count: float | None = None
+    delta_fails: float | None = None
+    ref_tb = None if stage1_ref is None else stage1_ref.evals.terminalbench_v2_1
+    if ref_tb is not None:
+        matched_outcomes = [(task_id, passed) for task_id, passed in attempt_outcomes if task_id in ref_tb.tasks]
+        ref_matched_items = len(matched_outcomes)
+        if matched_outcomes:
+            expected_ref_fails = sum(1.0 - ref_tb.tasks[task_id].pass_rate for task_id, _ in matched_outcomes)
+            matched_cand_fails = sum(1 for _, passed in matched_outcomes if not passed)
+            ref_fail_count = round(expected_ref_fails, 4)
+            delta_fails = round(matched_cand_fails - expected_ref_fails, 4)
+
+    paired_n, token_ratio, ci_low, ci_high, token_source = _compute_paired_token_ratio(
+        tb_records, stage1_ref=stage1_ref
+    )
+    resolved_token_source = token_source if paired_n > 0 else None
+
+    red_reasons: list[str] = []
+    yellow_reasons: list[str] = []
+
+    if delta_fails is not None:
+        if delta_fails >= gating.coding_fails_red_delta:
+            red_reasons.append(
+                f"coding failures delta +{delta_fails:.2f} >= {gating.coding_fails_red_delta} "
+                f"({fail_count}/{graded_attempts} failed vs native ref {ref_fail_count:.2f})"
+            )
+        elif delta_fails >= gating.coding_fails_yellow_delta:
+            yellow_reasons.append(
+                f"coding failures delta +{delta_fails:.2f} >= {gating.coding_fails_yellow_delta} "
+                "(+2 confirmation repeats recommended on failed tasks)"
+            )
+
+    if (
+        token_ratio is not None
+        and ci_low is not None
+        and ci_high is not None
+        and token_ratio >= gating.coding_tokens_red
+        and ci_low > gating.coding_tokens_ci_low_red
+    ):
+        red_reasons.append(
+            f"coding output-token ratio {token_ratio:.3f}x (95% CI [{ci_low:.3f}x, {ci_high:.3f}x]) "
+            f">= {gating.coding_tokens_red:.2f}x and CI lower > {gating.coding_tokens_ci_low_red:.2f}x"
+        )
+
+    status: GateStatus
+    reasons: tuple[str, ...]
+    if red_reasons:
+        status = "RED"
+        reasons = tuple(red_reasons)
+    elif yellow_reasons:
+        status = "YELLOW"
+        reasons = tuple(yellow_reasons)
+    else:
+        status = "GREEN"
+        reasons = ()
+
+    return TerminalBenchSummary(
+        total_attempts=total_attempts,
+        completed_attempts=completed,
+        graded_attempts=graded_attempts,
+        pass_count=pass_count,
+        fail_count=fail_count,
+        pass_rate=pass_rate,
+        reference_matched_items=ref_matched_items,
+        reference_fail_count=ref_fail_count,
+        delta_fails=delta_fails,
+        coding_token_ratio=round(token_ratio, 6) if token_ratio is not None else None,
+        coding_token_ci95_low=round(ci_low, 6) if ci_low is not None else None,
+        coding_token_ci95_high=round(ci_high, 6) if ci_high is not None else None,
+        token_baseline_source=resolved_token_source,
+        status=status,
+        reasons=reasons,
+    )
+
+
 def score_accuracy_run(
     *,
     bank: LoadedStage1Bank,
@@ -557,6 +698,7 @@ def score_accuracy_run(
     stage1_ref: Stage1ReferenceBundle | None = None,
     hle_grades: Sequence[HleJudgeGrade] = (),
     omniscience_grades: Sequence[OmniscienceJudgeGrade] = (),
+    terminalbench_grades: Sequence[TerminalBenchGrade] = (),
     judge_model: str | None = None,
 ) -> tuple[AccuracyReport, AccuracySubmissionBundle]:
     """Run local deterministic graders, apply gating rules, and build the submission bundle."""
@@ -587,6 +729,7 @@ def score_accuracy_run(
     hle_summary, hle_matched = _summarize_hle(responses, hle_grades, stage1_ref)
     reasoning_summary = _evaluate_reasoning_pool([*hle_matched, *ifbench_matched], gating)
     omni_summary = _summarize_omniscience(responses, omniscience_grades, gating, stage1_ref)
+    tb_summary = _summarize_terminalbench(responses, terminalbench_grades, gating, stage1_ref)
 
     gate_statuses: list[GateStatus] = [
         validity.status,
@@ -595,6 +738,7 @@ def score_accuracy_run(
         bfcl_summary.status,
         hle_summary.status,
         omni_summary.status,
+        tb_summary.status,
     ]
     all_reasons: list[str] = []
     if stage0_report is not None:
@@ -613,9 +757,12 @@ def score_accuracy_run(
     all_reasons.extend(
         f"omniscience: {reason}" for reason in omni_summary.reasons if omni_summary.status in {"YELLOW", "RED"}
     )
+    all_reasons.extend(
+        f"terminalbench: {reason}" for reason in tb_summary.reasons if tb_summary.status in {"YELLOW", "RED"}
+    )
 
     overall_status = _worst_status(gate_statuses)
-    if stage0_report is None and not responses:
+    if stage0_report is None and not responses and not terminalbench_grades:
         all_reasons.append("no Stage 0 or Stage 1 results found")
     pending_server_judging = (
         hle_summary.completed_attempts > 0 and hle_summary.graded_attempts < hle_summary.completed_attempts
@@ -648,6 +795,7 @@ def score_accuracy_run(
         bfcl=bfcl_summary,
         hle=hle_summary,
         omniscience=omni_summary,
+        terminalbench=tb_summary,
         judge_model=resolved_judge_model,
         pending_server_judging=pending_server_judging,
         created_utc=now_utc,
@@ -665,6 +813,7 @@ def score_accuracy_run(
         bfcl_grades=tuple(bfcl_grades),
         hle_grades=tuple(hle_grades),
         omniscience_grades=tuple(omniscience_grades),
+        terminalbench_grades=tuple(terminalbench_grades),
         created_utc=now_utc,
     )
     return report, submission
@@ -705,8 +854,9 @@ def load_directory_inputs(
     Stage1ReferenceBundle | None,
     tuple[HleJudgeGrade, ...],
     tuple[OmniscienceJudgeGrade, ...],
+    tuple[TerminalBenchGrade, ...],
 ]:
-    """Load Stage 0 report, Stage 1 metadata/responses, optional Stage 1 reference, and cached judge grades."""
+    """Load Stage 0 report, Stage 1 metadata/responses, optional Stage 1 reference, and cached grades."""
     meta_path = output_dir / STAGE1_META_FILENAME
     stage0_path = output_dir / STAGE0_REPORT_FILENAME
     responses_path = output_dir / RESPONSES_FILENAME
@@ -720,6 +870,7 @@ def load_directory_inputs(
     responses = load_recorded_responses(responses_path)
     hle_grades = load_hle_grades(output_dir / HLE_GRADES_FILENAME)
     omni_grades = load_omniscience_grades(output_dir / OMNISCIENCE_GRADES_FILENAME)
+    tb_grades = load_terminalbench_grades(output_dir / TERMINALBENCH_GRADES_FILENAME)
 
     profile: BatteryProfile = (
         profile_override if profile_override is not None else (meta.profile if meta is not None else "standard")
@@ -758,4 +909,4 @@ def load_directory_inputs(
         if resolved_ref_id is not None
         else None
     )
-    return bank, candidate_model, responses, stage0, stage1_ref, hle_grades, omni_grades
+    return bank, candidate_model, responses, stage0, stage1_ref, hle_grades, omni_grades, tb_grades

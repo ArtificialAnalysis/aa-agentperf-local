@@ -393,7 +393,14 @@ async def run_stage1_generation(
             reference_model=config.reference_model,
         )
     else:
-        for stale_name in (RESPONSES_FILENAME, "hle_grades.jsonl", "omniscience_grades.jsonl"):
+        for stale_name in (
+            RESPONSES_FILENAME,
+            "hle_grades.jsonl",
+            "omniscience_grades.jsonl",
+            "hle_judge_grades.jsonl",
+            "omniscience_judge_grades.jsonl",
+            "terminalbench_grades.jsonl",
+        ):
             stale_path = config.output_dir / stale_name
             if stale_path.exists():
                 stale_path.unlink()
