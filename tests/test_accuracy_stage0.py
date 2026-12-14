@@ -22,7 +22,11 @@ from agentperf_local.accuracy.bundle import (
     load_stage1_reference,
 )
 from agentperf_local.accuracy.models import Stage0Report, TokenDistribution
-from agentperf_local.accuracy.stage0 import STAGE0_POSITIONS_FILENAME, STAGE0_REPORT_FILENAME
+from agentperf_local.accuracy.stage0 import (
+    STAGE0_POSITIONS_FILENAME,
+    STAGE0_REPORT_FILENAME,
+    evaluate_stage0_gate,
+)
 from agentperf_local.cli import main
 from agentperf_local.common.models import read_record
 
@@ -35,6 +39,7 @@ class _MockStage0State:
     by_prompt_len: dict[int, tuple[int, TokenDistribution]]
     wire_format: WireFormat
     mode: ServerMode
+    fail_after_n: int | None = None
     call_counts: dict[int, int] = field(default_factory=dict)
     lock: threading.Lock = field(default_factory=threading.Lock)
     requests_seen: int = 0
@@ -87,11 +92,13 @@ def _mock_stage0_server(
     max_docs: int,
     wire_format: WireFormat,
     mode: ServerMode,
+    fail_after_n: int | None = None,
 ) -> Iterator[tuple[str, _MockStage0State]]:
     state = _MockStage0State(
         by_prompt_len=_build_lookup(reference_model, max_docs),
         wire_format=wire_format,
         mode=mode,
+        fail_after_n=fail_after_n,
     )
 
     class Handler(BaseHTTPRequestHandler):
@@ -106,8 +113,17 @@ def _mock_stage0_server(
             char_len = len(prompt)
             with state.lock:
                 state.requests_seen += 1
+                req_num = state.requests_seen
                 call_idx = state.call_counts.get(char_len, 0)
                 state.call_counts[char_len] = call_idx + 1
+            if state.fail_after_n is not None and req_num > state.fail_after_n:
+                encoded = orjson.dumps({"error": "context length exceeded"})
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(encoded)))
+                self.end_headers()
+                self.wfile.write(encoded)
+                return
             token_index, dist = state.by_prompt_len[char_len]
             logprobs = _make_response_logprobs(
                 dist,
@@ -278,3 +294,84 @@ def test_stage0_subtracts_nonzero_native_repeat_floor(
     assert report.native_repeat_floor.all > 0.02
     assert report.kl_all_net == 0.0
     assert report.status == "GREEN"
+
+
+def test_stage0_insufficient_coverage_fails_red_and_skips_option_a_downgrade(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    out_dir = tmp_path / "low-coverage"
+    with _mock_stage0_server(
+        "qwen3.8-27b",
+        max_docs=2,
+        wire_format="vllm",
+        mode="exact",
+        fail_after_n=1,
+    ) as (base_url, state):
+        status = main(
+            [
+                "accuracy",
+                "stage0",
+                "--base-url",
+                base_url,
+                "--model",
+                "broken-server",
+                "--reference-model",
+                "qwen3.8-27b",
+                "--output-dir",
+                str(out_dir),
+                "--max-docs",
+                "2",
+                "--concurrency",
+                "1",
+            ]
+        )
+
+    assert status == 0
+    capsys.readouterr()
+    report = read_record(Stage0Report, (out_dir / STAGE0_REPORT_FILENAME).read_bytes(), "stage0_report.json")
+    assert report.positions_scored == 1
+    assert report.positions_expected == 16
+    assert report.positions_skipped == 15
+    assert report.status == "RED"
+    assert any("insufficient coverage" in reason for reason in report.reasons)
+    # Coverage failure should not trigger Option A self-repeat pass.
+    assert report.self_repeat is None
+    assert state.requests_seen == 16
+
+
+def test_stage0_gate_coverage_thresholds_and_missing_workload_bucket() -> None:
+    gating = load_manifest(verify_checksums=False).gating
+
+    status_1_of_96, reasons_1 = evaluate_stage0_gate(
+        kl_all_net=0.0,
+        kl_mid_net=0.0,
+        kl_long_net=None,
+        kl_p95_net=0.0,
+        high_conf_top1=1.0,
+        gating=gating,
+        positions_scored=1,
+        positions_expected=96,
+        positions_skipped=95,
+        expected_workloads=("coding_mid", "coding_long"),
+        observed_workloads=("coding_mid",),
+    )
+    assert status_1_of_96 == "RED"
+    assert any("insufficient coverage" in r for r in reasons_1)
+    assert any("coding_long" in r for r in reasons_1)
+
+    status_yellow, reasons_yellow = evaluate_stage0_gate(
+        kl_all_net=0.0,
+        kl_mid_net=0.0,
+        kl_long_net=0.0,
+        kl_p95_net=0.0,
+        high_conf_top1=1.0,
+        gating=gating,
+        positions_scored=93,
+        positions_expected=96,
+        positions_skipped=3,
+        expected_workloads=("coding_mid", "coding_long"),
+        observed_workloads=("coding_mid", "coding_long"),
+    )
+    assert status_yellow == "YELLOW"
+    assert any("incomplete coverage" in r for r in reasons_yellow)

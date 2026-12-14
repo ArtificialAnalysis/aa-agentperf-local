@@ -63,10 +63,11 @@ _STATUS_ORDER: dict[GateStatus, int] = {"GREEN": 0, "PENDING": 1, "YELLOW": 2, "
 
 
 def _worst_status(statuses: Sequence[GateStatus]) -> GateStatus:
+    non_pending = [status for status in statuses if status != "PENDING"]
+    if not non_pending:
+        return "PENDING"
     worst: GateStatus = "GREEN"
-    for status in statuses:
-        if status == "PENDING":
-            continue
+    for status in non_pending:
         if _STATUS_ORDER[status] > _STATUS_ORDER[worst]:
             worst = status
     return worst
@@ -614,6 +615,8 @@ def score_accuracy_run(
     )
 
     overall_status = _worst_status(gate_statuses)
+    if stage0_report is None and not responses:
+        all_reasons.append("no Stage 0 or Stage 1 results found")
     pending_server_judging = (
         hle_summary.completed_attempts > 0 and hle_summary.graded_attempts < hle_summary.completed_attempts
     ) or (omni_summary.completed_attempts > 0 and omni_summary.graded_attempts < omni_summary.completed_attempts)

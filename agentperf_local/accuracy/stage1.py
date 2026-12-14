@@ -306,6 +306,47 @@ class _Stage1Runner:
         )
 
 
+def validate_stage1_resume(
+    output_dir: Path,
+    *,
+    model: str,
+    profile: BatteryProfile,
+    bank_name: str | None = None,
+    reference_model: str | None = None,
+) -> Stage1RunMetadata | None:
+    """Verify an existing Stage 1 checkpoint matches the requested model, profile, and bank before resuming."""
+    meta_path = output_dir / STAGE1_META_FILENAME
+    responses_path = output_dir / RESPONSES_FILENAME
+    if meta_path.is_file():
+        existing_meta = read_record(Stage1RunMetadata, meta_path.read_bytes(), str(meta_path))
+        mismatches: list[str] = []
+        if existing_meta.model != model:
+            mismatches.append(f"model {existing_meta.model!r} != {model!r}")
+        if existing_meta.profile != profile:
+            mismatches.append(f"profile {existing_meta.profile!r} != {profile!r}")
+        if bank_name is not None and existing_meta.bank_name != bank_name:
+            mismatches.append(f"bank {existing_meta.bank_name!r} != {bank_name!r}")
+        if (
+            reference_model is not None
+            and existing_meta.reference_model is not None
+            and existing_meta.reference_model != reference_model
+        ):
+            mismatches.append(f"reference_model {existing_meta.reference_model!r} != {reference_model!r}")
+        if mismatches:
+            details = "; ".join(mismatches)
+            raise ValueError(
+                f"cannot resume {output_dir}: existing checkpoint does not match requested run ({details}); "
+                "use a fresh --output-dir or pass --no-resume"
+            )
+        return existing_meta
+    if responses_path.is_file() and responses_path.stat().st_size > 0:
+        raise ValueError(
+            f"cannot resume {output_dir}: {RESPONSES_FILENAME} exists without {STAGE1_META_FILENAME}; "
+            "use a fresh --output-dir or pass --no-resume"
+        )
+    return None
+
+
 def _write_stage1_meta(output_dir: Path, meta: Stage1RunMetadata) -> Path:
     meta_path = output_dir / STAGE1_META_FILENAME
     meta_path.write_bytes(
@@ -343,8 +384,19 @@ async def run_stage1_generation(
     config.output_dir.mkdir(parents=True, exist_ok=True)
     responses_path = config.output_dir / RESPONSES_FILENAME
 
-    if not config.resume and responses_path.exists():
-        responses_path.unlink()
+    if config.resume:
+        validate_stage1_resume(
+            config.output_dir,
+            model=config.model,
+            profile=config.profile,
+            bank_name=loaded_bank.manifest.bank_name,
+            reference_model=config.reference_model,
+        )
+    else:
+        for stale_name in (RESPONSES_FILENAME, "hle_grades.jsonl", "omniscience_grades.jsonl"):
+            stale_path = config.output_dir / stale_name
+            if stale_path.exists():
+                stale_path.unlink()
 
     existing_records = load_recorded_responses(responses_path) if config.resume else ()
     completed_ids = {record.attempt_id for record in existing_records if record.status != "error"}

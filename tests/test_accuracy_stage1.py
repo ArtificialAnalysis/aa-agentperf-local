@@ -907,3 +907,113 @@ def test_omniscience_policy_b_non_inferiority_gating(incorrect_count: int, expec
     assert report.omniscience.reference_hallucination_rate == pytest.approx(0.25)
     assert report.omniscience.status == expected_status
     assert report.overall_status == expected_status
+
+
+def test_stage1_resume_rejects_model_mismatch_and_allows_no_resume(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    out_dir = tmp_path / "resume-mismatch"
+    with _mock_openai_server() as (base_url, state_a):
+        status = main(
+            [
+                "accuracy",
+                "stage1",
+                "--base-url",
+                base_url,
+                "--model",
+                "model-a",
+                "--output-dir",
+                str(out_dir),
+                "--profile",
+                "small",
+                "--evals",
+                "ifbench,bfcl_single_turn",
+                "--max-tasks",
+                "4",
+                "--concurrency",
+                "1",
+            ]
+        )
+        assert status == 0
+        capsys.readouterr()
+        assert state_a.chat_requests == 4
+
+    with _mock_openai_server() as (base_url, state_b):
+        mismatch_status = main(
+            [
+                "accuracy",
+                "stage1",
+                "--base-url",
+                base_url,
+                "--model",
+                "model-b",
+                "--output-dir",
+                str(out_dir),
+                "--profile",
+                "small",
+                "--evals",
+                "ifbench,bfcl_single_turn",
+                "--max-tasks",
+                "4",
+                "--concurrency",
+                "1",
+            ]
+        )
+        assert mismatch_status != 0
+        captured_err = capsys.readouterr().err
+        assert "cannot resume" in captured_err
+        assert "model-a" in captured_err and "model-b" in captured_err
+        assert state_b.chat_requests == 0
+
+        # Existing checkpoint must remain attributed to model-a untouched.
+        meta_after_reject = orjson.loads((out_dir / "stage1_meta.json").read_bytes())
+        assert meta_after_reject["model"] == "model-a"
+
+        # Explicit --no-resume clears model-a's checkpoint and runs model-b fresh.
+        fresh_status = main(
+            [
+                "accuracy",
+                "stage1",
+                "--base-url",
+                base_url,
+                "--model",
+                "model-b",
+                "--output-dir",
+                str(out_dir),
+                "--profile",
+                "small",
+                "--evals",
+                "ifbench,bfcl_single_turn",
+                "--max-tasks",
+                "4",
+                "--concurrency",
+                "1",
+                "--no-resume",
+            ]
+        )
+        assert fresh_status == 0
+        capsys.readouterr()
+        assert state_b.chat_requests == 4
+
+    meta_after_fresh = orjson.loads((out_dir / "stage1_meta.json").read_bytes())
+    assert meta_after_fresh["model"] == "model-b"
+
+
+def test_score_empty_directory_reports_pending_not_green(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    empty_dir = tmp_path / "empty-run"
+    empty_dir.mkdir()
+    status = main(["accuracy", "score", str(empty_dir)])
+    assert status == 0
+    payload = orjson.loads(capsys.readouterr().out)
+    report = read_record(
+        AccuracyReport,
+        (empty_dir / ACCURACY_REPORT_FILENAME).read_bytes(),
+        "accuracy_report.json",
+    )
+    assert payload["report"]["overall_status"] == "PENDING"
+    assert report.overall_status == "PENDING"
+    assert any("no Stage 0 or Stage 1 results" in reason for reason in report.reasons)

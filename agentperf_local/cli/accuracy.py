@@ -39,6 +39,7 @@ from agentperf_local.accuracy.stage1 import (
     RESPONSES_FILENAME,
     Stage1RunConfig,
     run_stage1_generation,
+    validate_stage1_resume,
 )
 from agentperf_local.cli.options import print_json, read_api_key
 from agentperf_local.common.argparse_fields import (
@@ -261,7 +262,16 @@ def _run_command(namespace: argparse.Namespace) -> int:
     profile = _read_profile(namespace)
     reference_model = read_optional_string(namespace, "reference_model")
     skip_stage0 = read_boolean(namespace, "skip_stage0")
+    resume = read_boolean(namespace, "resume")
     judge_config = _read_optional_judge_config(namespace)
+
+    if resume:
+        validate_stage1_resume(
+            output_dir,
+            model=model,
+            profile=profile,
+            reference_model=reference_model,
+        )
 
     stage0_report: Stage0Report | None = None
     if not skip_stage0 and reference_model is not None:

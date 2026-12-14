@@ -409,10 +409,70 @@ def evaluate_stage0_gate(
     kl_p95_net: float,
     high_conf_top1: float | None,
     gating: GatingConfig,
+    positions_scored: int | None = None,
+    positions_expected: int | None = None,
+    positions_skipped: int = 0,
+    expected_workloads: Sequence[str] = (),
+    observed_workloads: Sequence[str] = (),
 ) -> tuple[GateStatus, tuple[str, ...]]:
-    """Apply manifest Stage 0 thresholds to floor-subtracted KL metrics."""
+    """Apply manifest Stage 0 thresholds and coverage checks to floor-subtracted KL metrics."""
+    status, reasons, _ = _evaluate_stage0_gate_detailed(
+        kl_all_net=kl_all_net,
+        kl_mid_net=kl_mid_net,
+        kl_long_net=kl_long_net,
+        kl_p95_net=kl_p95_net,
+        high_conf_top1=high_conf_top1,
+        gating=gating,
+        positions_scored=positions_scored,
+        positions_expected=positions_expected,
+        positions_skipped=positions_skipped,
+        expected_workloads=expected_workloads,
+        observed_workloads=observed_workloads,
+    )
+    return status, reasons
+
+
+def _evaluate_stage0_gate_detailed(
+    *,
+    kl_all_net: float,
+    kl_mid_net: float | None,
+    kl_long_net: float | None,
+    kl_p95_net: float,
+    high_conf_top1: float | None,
+    gating: GatingConfig,
+    positions_scored: int | None = None,
+    positions_expected: int | None = None,
+    positions_skipped: int = 0,
+    expected_workloads: Sequence[str] = (),
+    observed_workloads: Sequence[str] = (),
+) -> tuple[GateStatus, tuple[str, ...], bool]:
+    coverage_red_reasons: list[str] = []
     red_reasons: list[str] = []
     yellow_reasons: list[str] = []
+
+    if positions_expected is not None and positions_scored is not None:
+        if positions_expected <= 0 or positions_scored <= 0:
+            coverage_red_reasons.append(
+                f"insufficient coverage: {positions_scored}/{positions_expected} positions scored"
+            )
+        else:
+            missing = max(positions_expected - positions_scored, positions_skipped)
+            missing_pct = 100.0 * missing / positions_expected
+            if missing_pct >= gating.fail_rate_red_pct:
+                coverage_red_reasons.append(
+                    f"insufficient coverage: {positions_scored}/{positions_expected} positions scored "
+                    f"({missing} missing/skipped, {missing_pct:.1f}% >= {gating.fail_rate_red_pct:.1f}%)"
+                )
+            elif missing_pct >= gating.fail_rate_yellow_pct:
+                yellow_reasons.append(
+                    f"incomplete coverage: {positions_scored}/{positions_expected} positions scored "
+                    f"({missing} missing/skipped, {missing_pct:.1f}% >= {gating.fail_rate_yellow_pct:.1f}%)"
+                )
+
+    observed_set = set(observed_workloads)
+    for workload in sorted(set(expected_workloads)):
+        if workload in {"coding_mid", "coding_long"} and workload not in observed_set:
+            coverage_red_reasons.append(f"missing required workload bucket {workload} (0 positions scored)")
 
     if kl_mid_net is not None:
         if kl_mid_net >= gating.stage_0_kl_red:
@@ -438,11 +498,12 @@ def evaluate_stage0_gate(
     if high_conf_top1 is not None and high_conf_top1 < gating.stage_0_hiconf_red:
         red_reasons.append(f"high-conf top-1 agreement {high_conf_top1:.3f} < {gating.stage_0_hiconf_red:.3f}")
 
-    if red_reasons:
-        return "RED", tuple(red_reasons)
+    all_red = [*coverage_red_reasons, *red_reasons]
+    if all_red:
+        return "RED", tuple(all_red), bool(coverage_red_reasons)
     if yellow_reasons:
-        return "YELLOW", tuple(yellow_reasons)
-    return "GREEN", ()
+        return "YELLOW", tuple(yellow_reasons), False
+    return "GREEN", (), False
 
 
 def _collect_pass(
@@ -488,11 +549,12 @@ def _summarize_stage0_scores(
     base_url: str,
     positions_expected: int,
     positions_skipped: int,
+    expected_workloads: Sequence[str],
     joined_by: Literal["token_id", "token_text"],
     gating: GatingConfig,
     cost: Stage0Cost,
     self_repeat_scores: Sequence[Stage0PositionScore] | None = None,
-) -> Stage0Report:
+) -> tuple[Stage0Report, bool]:
     all_kls = [row.kl for row in scores]
     mid_kls = [row.kl for row in scores if row.workload == "coding_mid"]
     long_kls = [row.kl for row in scores if row.workload == "coding_long"]
@@ -514,13 +576,18 @@ def _summarize_stage0_scores(
     high_conf = [row for row in scores if row.ref_top_lp >= high_conf_cutoff]
     high_conf_top1 = statistics.fmean(1.0 if row.top1_agree else 0.0 for row in high_conf) if high_conf else None
 
-    status, reasons = evaluate_stage0_gate(
+    status, reasons, coverage_red = _evaluate_stage0_gate_detailed(
         kl_all_net=kl_all_net,
         kl_mid_net=kl_mid_net,
         kl_long_net=kl_long_net,
         kl_p95_net=kl_p95_net,
         high_conf_top1=high_conf_top1,
         gating=gating,
+        positions_scored=len(scores),
+        positions_expected=positions_expected,
+        positions_skipped=positions_skipped,
+        expected_workloads=expected_workloads,
+        observed_workloads=tuple(row.workload for row in scores),
     )
 
     self_repeat_summary: Stage0SelfRepeatSummary | None = None
@@ -529,7 +596,7 @@ def _summarize_stage0_scores(
         sr_mid = [row.kl for row in self_repeat_scores if row.workload == "coding_mid"]
         sr_long = [row.kl for row in self_repeat_scores if row.workload == "coding_long"]
         sr_mean = statistics.fmean(sr_all)
-        downgraded = status == "RED" and sr_mean >= gating.stage_0_cand_self_noise_downgrade
+        downgraded = status == "RED" and not coverage_red and sr_mean >= gating.stage_0_cand_self_noise_downgrade
         self_repeat_summary = Stage0SelfRepeatSummary(
             positions=len(self_repeat_scores),
             kl_all_mean=round(sr_mean, 6),
@@ -546,33 +613,36 @@ def _summarize_stage0_scores(
                 *reasons,
             )
 
-    return Stage0Report(
-        reference_model_id=reference.model_id,
-        reference_host_slug=reference.reference_host_slug,
-        candidate_model=candidate_model,
-        base_url=normalize_base_url(base_url),
-        positions_scored=len(scores),
-        positions_expected=positions_expected,
-        positions_skipped=positions_skipped,
-        joined_by=joined_by,
-        kl_all_raw=round(kl_all_raw, 6),
-        kl_mid_raw=round(kl_mid_raw, 6) if kl_mid_raw is not None else None,
-        kl_long_raw=round(kl_long_raw, 6) if kl_long_raw is not None else None,
-        kl_p95_raw=round(kl_p95_raw, 6),
-        kl_p99_raw=round(kl_p99_raw, 6),
-        native_repeat_floor=floor,
-        kl_all_net=round(kl_all_net, 6),
-        kl_mid_net=round(kl_mid_net, 6) if kl_mid_net is not None else None,
-        kl_long_net=round(kl_long_net, 6) if kl_long_net is not None else None,
-        kl_p95_net=round(kl_p95_net, 6),
-        top1_all=round(top1_all, 6),
-        high_conf_positions=len(high_conf),
-        high_conf_top1=round(high_conf_top1, 6) if high_conf_top1 is not None else None,
-        status=status,
-        reasons=reasons,
-        self_repeat=self_repeat_summary,
-        cost=cost,
-        created_utc=datetime.now(UTC).isoformat(),
+    return (
+        Stage0Report(
+            reference_model_id=reference.model_id,
+            reference_host_slug=reference.reference_host_slug,
+            candidate_model=candidate_model,
+            base_url=normalize_base_url(base_url),
+            positions_scored=len(scores),
+            positions_expected=positions_expected,
+            positions_skipped=positions_skipped,
+            joined_by=joined_by,
+            kl_all_raw=round(kl_all_raw, 6),
+            kl_mid_raw=round(kl_mid_raw, 6) if kl_mid_raw is not None else None,
+            kl_long_raw=round(kl_long_raw, 6) if kl_long_raw is not None else None,
+            kl_p95_raw=round(kl_p95_raw, 6),
+            kl_p99_raw=round(kl_p99_raw, 6),
+            native_repeat_floor=floor,
+            kl_all_net=round(kl_all_net, 6),
+            kl_mid_net=round(kl_mid_net, 6) if kl_mid_net is not None else None,
+            kl_long_net=round(kl_long_net, 6) if kl_long_net is not None else None,
+            kl_p95_net=round(kl_p95_net, 6),
+            top1_all=round(top1_all, 6),
+            high_conf_positions=len(high_conf),
+            high_conf_top1=round(high_conf_top1, 6) if high_conf_top1 is not None else None,
+            status=status,
+            reasons=reasons,
+            self_repeat=self_repeat_summary,
+            cost=cost,
+            created_utc=datetime.now(UTC).isoformat(),
+        ),
+        coverage_red,
     )
 
 
@@ -608,6 +678,7 @@ def run_stage0_probe(config: Stage0ProbeConfig) -> tuple[Stage0Report, tuple[Sta
     selected_doc_ids = {prefix.id for prefix in prefixes}
     ref_dists = tuple(dist for dist in reference.reference_distributions if dist.doc in selected_doc_ids)
     expected_positions = sum(len(prefix.cuts) for prefix in prefixes)
+    expected_workloads = tuple(prefix.workload for prefix in prefixes)
 
     client = _StepProbeClient.create(
         base_url=config.base_url,
@@ -621,20 +692,21 @@ def run_stage0_probe(config: Stage0ProbeConfig) -> tuple[Stage0Report, tuple[Sta
     try:
         cand_dists, cost = _collect_pass(client, prefixes, config.concurrency)
         positions, joined_by = compare_distributions(ref_dists, cand_dists, prefixes, top_k=config.top_k)
-        initial_report = _summarize_stage0_scores(
+        initial_report, coverage_red = _summarize_stage0_scores(
             positions,
             reference,
             candidate_model=config.model,
             base_url=config.base_url,
             positions_expected=expected_positions,
             positions_skipped=cost.skipped_positions,
+            expected_workloads=expected_workloads,
             joined_by=joined_by,
             gating=manifest.gating,
             cost=cost,
         )
 
         should_self_repeat = config.check_self_repeat or (
-            initial_report.status == "RED" and config.auto_self_repeat_on_red
+            initial_report.status == "RED" and not coverage_red and config.auto_self_repeat_on_red
         )
         final_report = initial_report
         if should_self_repeat:
@@ -643,13 +715,14 @@ def run_stage0_probe(config: Stage0ProbeConfig) -> tuple[Stage0Report, tuple[Sta
                 self_repeat_positions, _ = compare_distributions(
                     cand_dists, cand_dists_pass2, prefixes, top_k=config.top_k
                 )
-                final_report = _summarize_stage0_scores(
+                final_report, _ = _summarize_stage0_scores(
                     positions,
                     reference,
                     candidate_model=config.model,
                     base_url=config.base_url,
                     positions_expected=expected_positions,
                     positions_skipped=cost.skipped_positions,
+                    expected_workloads=expected_workloads,
                     joined_by=joined_by,
                     gating=manifest.gating,
                     cost=cost,
