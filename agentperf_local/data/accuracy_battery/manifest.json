@@ -24,12 +24,12 @@
       "omniscience_public": {
         "file": "omniscience_public_150_ids.json",
         "distribution": "huggingface",
-        "source_repo": "ArtificialAnalysis/AA-Omniscience-Public",
-        "source_split": "2.0.3",
+        "source_repo": "ArtificialAnalysis/AA-Omniscience-Public-v1.1",
+        "source_split": "main",
         "requires_hf_auth": false,
         "count": 150,
         "repeats": 1,
-        "sha256": "128bd62d4b7841ebe83a065ab6473cec84ac06234ee50f42be06e4883c12977e"
+        "sha256": "6d203987ed01010df1f3c052ac025215a2086bc4434c70d63450ab8b38d17f0e"
       },
       "bfcl_single_turn": {
         "file": "bfcl_25.jsonl",
@@ -69,12 +69,12 @@
       "omniscience_public": {
         "file": "omniscience_public_150_ids.json",
         "distribution": "huggingface",
-        "source_repo": "ArtificialAnalysis/AA-Omniscience-Public",
-        "source_split": "2.0.3",
+        "source_repo": "ArtificialAnalysis/AA-Omniscience-Public-v1.1",
+        "source_split": "main",
         "requires_hf_auth": false,
         "count": 75,
         "repeats": 1,
-        "sha256": "128bd62d4b7841ebe83a065ab6473cec84ac06234ee50f42be06e4883c12977e"
+        "sha256": "6d203987ed01010df1f3c052ac025215a2086bc4434c70d63450ab8b38d17f0e"
       },
       "bfcl_single_turn": {
         "file": "bfcl_25.jsonl",

@@ -32,7 +32,7 @@ HLE_CACHE_FILENAME = "hle_60.jsonl"
 OMNISCIENCE_CACHE_FILENAME = "omniscience_public_150.jsonl"
 DEFAULT_HF_DATASETS_SERVER_URL = "https://datasets-server.huggingface.co"
 DEFAULT_HF_HUB_BASE_URL = "https://huggingface.co"
-DEFAULT_OMNISCIENCE_REPO = "ArtificialAnalysis/AA-Omniscience-Public"
+DEFAULT_OMNISCIENCE_REPO = "ArtificialAnalysis/AA-Omniscience-Public-v1.1"
 DEFAULT_HF_TOKEN_ENV = "HF_TOKEN"
 CACHE_DIR_ENV = "AGENTPERF_ACCURACY_CACHE_DIR"
 _HF_ROWS_PAGE_SIZE = 100
@@ -351,20 +351,27 @@ def _parse_omniscience_file_bytes(
     matched: dict[str, OmniscienceTask],
 ) -> None:
     entry_by_id = {entry.id_aa: entry for entry in id_manifest.tasks}
+    entry_by_hf_id = {entry.hf_question_id: entry for entry in id_manifest.tasks if entry.hf_question_id is not None}
+
+    def _resolve_entry(raw_id: str | None) -> OmniscienceTaskIdEntry | None:
+        if not raw_id:
+            return None
+        return entry_by_id.get(raw_id) or entry_by_hf_id.get(raw_id)
+
     if filename.lower().endswith(".jsonl"):
         for raw_line in content.splitlines():
             if not raw_line.strip():
                 continue
             row = normalize_json_object(orjson.loads(raw_line))
-            task_id = _first_nonempty_str(row, ("id_aa", "question_id", "id"))
-            if task_id is None or task_id not in entry_by_id or task_id in matched:
+            entry = _resolve_entry(_first_nonempty_str(row, ("id_aa", "question_id", "id")))
+            if entry is None or entry.id_aa in matched:
                 continue
             question = _first_nonempty_str(row, ("user_prompt", "question", "problem"))
             gold_answer = _first_nonempty_str(row, ("gold_answer", "answer"))
             if question is None or gold_answer is None:
                 continue
-            matched[task_id] = _build_omniscience_task(
-                entry_by_id[task_id],
+            matched[entry.id_aa] = _build_omniscience_task(
+                entry,
                 id_manifest.dataset_version,
                 id_manifest.public_only,
                 question,
@@ -374,15 +381,16 @@ def _parse_omniscience_file_bytes(
 
     reader = csv.DictReader(io.StringIO(content.decode("utf-8-sig")))
     for csv_row in reader:
-        task_id = (csv_row.get("id_aa") or csv_row.get("question_id") or csv_row.get("id") or "").strip()
-        if not task_id or task_id not in entry_by_id or task_id in matched:
+        raw_id = (csv_row.get("id_aa") or csv_row.get("question_id") or csv_row.get("id") or "").strip()
+        entry = _resolve_entry(raw_id)
+        if entry is None or entry.id_aa in matched:
             continue
         question = (csv_row.get("user_prompt") or csv_row.get("question") or csv_row.get("problem") or "").strip()
         gold_answer = (csv_row.get("gold_answer") or csv_row.get("answer") or "").strip()
         if not question or not gold_answer:
             continue
-        matched[task_id] = _build_omniscience_task(
-            entry_by_id[task_id],
+        matched[entry.id_aa] = _build_omniscience_task(
+            entry,
             id_manifest.dataset_version,
             id_manifest.public_only,
             question,

@@ -129,16 +129,24 @@ def _mock_hf_server(
             for entry in omni_manifest.tasks
         )
     elif omni_mode == "csv":
-        omni_filename = "aa_omniscience_public_2.0.3.csv"
+        omni_filename = "AA-Omniscience_dataset_public.csv"
         buf = io.StringIO()
-        writer = csv.DictWriter(buf, fieldnames=["id_aa", "question", "answer"])
+        writer = csv.DictWriter(buf, fieldnames=["domain", "subtopic", "question_id", "question", "answer"])
         writer.writeheader()
         for entry in omni_manifest.tasks:
-            writer.writerow({"id_aa": entry.id_aa, "question": f"CSV Omni {entry.id_aa}", "answer": "Tokyo"})
+            writer.writerow(
+                {
+                    "domain": entry.topic,
+                    "subtopic": entry.category,
+                    "question_id": entry.hf_question_id or entry.id_aa,
+                    "question": f"CSV Omni {entry.id_aa}",
+                    "answer": "Tokyo",
+                }
+            )
         omni_bytes = buf.getvalue().encode("utf-8")
     else:
         omni_filename = "aa_omniscience_public_1.3.csv"
-        omni_bytes = b"question_id,question,answer\n1,Legacy 1.3 question,Legacy answer\n"
+        omni_bytes = b"question_id,question,answer\nlegacy-1,Legacy 1.3 question,Legacy answer\n"
 
     state = _MockHfState()
 

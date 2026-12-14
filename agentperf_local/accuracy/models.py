@@ -271,6 +271,7 @@ class OmniscienceTaskIdEntry(BaseModel, frozen=True):
     topic: str
     category: str
     cross_model_median_tokens: float
+    hf_question_id: str | None = None
 
 
 class OmniscienceIdManifest(BaseModel, frozen=True):
