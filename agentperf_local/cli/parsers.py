@@ -598,6 +598,12 @@ def _add_accuracy_stage1_flags(parser: argparse.ArgumentParser) -> None:
         help="maximum concurrent Docker containers for Terminal-Bench 2.1 (default: min(--concurrency, 4))",
     )
     parser.add_argument(
+        "--terminalbench-force-build",
+        action="store_true",
+        default=False,
+        help="pass --force-build to Harbor so Docker images build locally for the host architecture (useful on ARM64)",
+    )
+    parser.add_argument(
         "--harbor-bin",
         default=None,
         help="optional explicit path to the harbor executable (default: harbor on PATH or uvx --from harbor harbor)",

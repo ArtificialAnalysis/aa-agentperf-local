@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import os
+import platform
 import shutil
 import subprocess
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -53,6 +55,7 @@ class TerminalBenchRunConfig:
     timeout_seconds: float = DEFAULT_TERMINALBENCH_TIMEOUT_SECONDS
     harbor_bin: str | None = None
     docker_bin: str = DEFAULT_DOCKER_BIN
+    force_build: bool = False
     resume: bool = True
 
 
@@ -96,6 +99,23 @@ def format_harbor_model(model: str) -> str:
     return model if "/" in model else f"openai/{model}"
 
 
+def normalize_harbor_task_name(raw_task_name: str) -> str:
+    """Strip Harbor package namespaces and revision pins (e.g. `terminal-bench/mteb-retrieve@6` -> `mteb-retrieve`)."""
+    bare = raw_task_name.strip().rsplit("/", 1)[-1]
+    return bare.split("@", 1)[0]
+
+
+def _warn_if_arm64_without_force_build(config: TerminalBenchRunConfig) -> None:
+    arch = platform.machine().lower()
+    if arch in {"arm64", "aarch64"} and not config.force_build and config.local_dataset_path is None:
+        print(
+            "warning: running Terminal-Bench 2.1 on ARM64 without --terminalbench-force-build; "
+            "7 of 8 pinned images are amd64-only and verifiers may crash under QEMU emulation. "
+            "Pass --terminalbench-force-build or supply native ARM64 images via --terminalbench-path.",
+            file=sys.stderr,
+        )
+
+
 def build_harbor_command(
     *,
     harbor_cmd: Sequence[str],
@@ -109,6 +129,7 @@ def build_harbor_command(
     agent: str = DEFAULT_HARBOR_AGENT,
     temperature: float | None = None,
     concurrency: int = DEFAULT_TERMINALBENCH_CONCURRENCY,
+    force_build: bool = False,
 ) -> list[str]:
     """Build the Harbor CLI command line for running a frozen slice of Terminal-Bench 2.1."""
     if not task_ids:
@@ -128,6 +149,8 @@ def build_harbor_command(
     cmd.extend(["--ak", f"api_base={normalized_url}"])
     if temperature is not None:
         cmd.extend(["--ak", f"temperature={temperature}"])
+    if force_build:
+        cmd.append("--force-build")
     cmd.extend(
         [
             "--env",
@@ -227,6 +250,9 @@ def parse_harbor_job_results(
             raw_task = payload.get("task_name")
             if isinstance(raw_task, str) and raw_task:
                 trials_by_task[raw_task] = payload
+                normalized_task = normalize_harbor_task_name(raw_task)
+                if normalized_task:
+                    trials_by_task.setdefault(normalized_task, payload)
 
     now_utc = datetime.now(UTC).isoformat()
     records: list[Stage1AttemptRecord] = []
@@ -378,6 +404,8 @@ def run_terminalbench_tasks(
                 "run `--profile small`, or pass `--skip-unavailable-evals`."
             )
 
+        _warn_if_arm64_without_force_build(config)
+
         dataset_spec = (
             config.dataset
             if config.dataset is not None
@@ -400,6 +428,7 @@ def run_terminalbench_tasks(
             agent=agent_name,
             temperature=config.temperature,
             concurrency=config.concurrency,
+            force_build=config.force_build,
         )
 
         secret_value = config.api_key.get_secret_value() if config.api_key is not None else None

@@ -37,6 +37,7 @@ from agentperf_local.accuracy.terminalbench import (
     TerminalBenchRunConfig,
     build_harbor_command,
     load_terminalbench_grades,
+    normalize_harbor_task_name,
     run_terminalbench_tasks,
 )
 from agentperf_local.cli import main
@@ -113,6 +114,7 @@ def test_build_harbor_command_dataset_and_local_path(tmp_path: Path) -> None:
     assert cmd[cmd.index("--n-concurrent") + 1] == "8"
     assert cmd[cmd.index("--n-attempts") + 1] == "1"
     assert "--yes" in cmd
+    assert "--force-build" not in cmd
 
     local_dir = tmp_path / "tb_local"
     local_cmd = build_harbor_command(
@@ -123,10 +125,18 @@ def test_build_harbor_command_dataset_and_local_path(tmp_path: Path) -> None:
         jobs_dir=jobs_dir,
         job_name="tb21-local",
         local_dataset_path=local_dir,
+        force_build=True,
     )
     assert "--path" in local_cmd and local_cmd[local_cmd.index("--path") + 1] == str(local_dir)
     assert "--dataset" not in local_cmd
+    assert "--force-build" in local_cmd
     assert local_cmd[local_cmd.index("--model") + 1] == "vllm/my-model"
+
+
+def test_normalize_harbor_task_name_handles_bare_and_namespaced_ids() -> None:
+    assert normalize_harbor_task_name("mteb-retrieve") == "mteb-retrieve"
+    assert normalize_harbor_task_name("terminal-bench/mteb-retrieve") == "mteb-retrieve"
+    assert normalize_harbor_task_name("terminal-bench/mteb-retrieve@6") == "mteb-retrieve"
 
 
 def _write_trial_result(
@@ -138,11 +148,12 @@ def _write_trial_result(
     input_tokens: int = 1200,
     exception_info: dict[str, str] | None = None,
 ) -> None:
-    trial_dir = job_dir / f"{task_name}__trial0"
+    safe_dir = task_name.replace("/", "__")
+    trial_dir = job_dir / f"{safe_dir}__trial0"
     trial_dir.mkdir(parents=True, exist_ok=True)
     payload: dict[str, object] = {
         "task_name": task_name,
-        "trial_name": f"{task_name}__trial0",
+        "trial_name": f"{safe_dir}__trial0",
         "verifier_result": {"rewards": {"reward": reward}},
         "agent_result": {"n_input_tokens": input_tokens, "n_output_tokens": output_tokens},
         "exception_info": exception_info,
@@ -152,14 +163,16 @@ def _write_trial_result(
     (trial_dir / "result.json").write_bytes(orjson.dumps(payload))
 
 
+@pytest.mark.parametrize("task_name_prefix", ["", "terminal-bench/"])
 def test_terminalbench_runner_parses_trials_resumes_and_scores_offline(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    task_name_prefix: str,
 ) -> None:
     tb_manifest = load_terminalbench_id_manifest()
     subset = tb_manifest.tasks[:3]
-    out_dir = tmp_path / "tb-run"
+    out_dir = tmp_path / ("tb-run-namespaced" if task_name_prefix else "tb-run-bare")
 
     monkeypatch.setattr(
         "agentperf_local.accuracy.terminalbench.check_docker_available",
@@ -189,11 +202,11 @@ def test_terminalbench_runner_parses_trials_resumes_and_scores_offline(
         requested = [cmd[idx + 1] for idx, tok in enumerate(cmd) if tok == "--include-task-name"]
 
         if len(recorded_invocations) == 1:
-            _write_trial_result(job_dir, task_name=requested[0], reward=1.0, output_tokens=7000)
-            _write_trial_result(job_dir, task_name=requested[1], reward=0.0, output_tokens=7200)
+            _write_trial_result(job_dir, task_name=f"{task_name_prefix}{requested[0]}", reward=1.0, output_tokens=7000)
+            _write_trial_result(job_dir, task_name=f"{task_name_prefix}{requested[1]}", reward=0.0, output_tokens=7200)
             _write_trial_result(
                 job_dir,
-                task_name=requested[2],
+                task_name=f"{task_name_prefix}{requested[2]}",
                 reward=0.0,
                 output_tokens=500,
                 exception_info={"exception_type": "ContainerTimeout", "exception_message": "sandbox timed out"},
@@ -201,7 +214,7 @@ def test_terminalbench_runner_parses_trials_resumes_and_scores_offline(
         else:
             # On resume, only the errored third task should be retried.
             assert requested == [subset[2].id_aa]
-            _write_trial_result(job_dir, task_name=requested[0], reward=1.0, output_tokens=5000)
+            _write_trial_result(job_dir, task_name=f"{task_name_prefix}{requested[0]}", reward=1.0, output_tokens=5000)
 
         return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
 
@@ -385,3 +398,83 @@ def test_terminalbench_coding_gating_rules(
         assert report.terminalbench.coding_token_ratio == pytest.approx(token_multiplier, abs=0.02)
         assert report.terminalbench.coding_token_ci95_low is not None
         assert report.terminalbench.coding_token_ci95_low > 1.10
+
+
+def test_terminalbench_force_build_flag_and_arm64_emulation_warning(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    tb_manifest = load_terminalbench_id_manifest()
+    single_task = tb_manifest.tasks[:1]
+    monkeypatch.setattr(
+        "agentperf_local.accuracy.terminalbench.check_docker_available",
+        lambda docker_bin="docker": (True, "27.3.1"),
+    )
+    monkeypatch.setattr(
+        "agentperf_local.accuracy.terminalbench.resolve_harbor_command",
+        lambda harbor_bin=None: ("/fake/harbor",),
+    )
+    monkeypatch.setattr("agentperf_local.accuracy.terminalbench.platform.machine", lambda: "aarch64")
+
+    seen_cmds: list[list[str]] = []
+
+    def fake_run(
+        cmd: list[str],
+        *,
+        env: dict[str, str],
+        capture_output: bool,
+        text: bool,
+        timeout: float,
+        check: bool,
+    ) -> subprocess.CompletedProcess[str]:
+        del env, capture_output, text, timeout, check
+        seen_cmds.append(list(cmd))
+        jobs_dir = Path(cmd[cmd.index("--jobs-dir") + 1])
+        job_name = cmd[cmd.index("--job-name") + 1]
+        _write_trial_result(
+            jobs_dir / job_name,
+            task_name=f"terminal-bench/{single_task[0].id_aa}",
+            reward=1.0,
+            output_tokens=6000,
+        )
+        return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+
+    monkeypatch.setattr("agentperf_local.accuracy.terminalbench.subprocess.run", fake_run)
+
+    # Without --terminalbench-force-build on ARM64: warns about amd64 emulation and omits --force-build.
+    run_terminalbench_tasks(
+        TerminalBenchRunConfig(
+            base_url="http://127.0.0.1:8000/v1",
+            model="local-qwen",
+            output_dir=tmp_path / "arm64-warn",
+            force_build=False,
+        ),
+        single_task,
+        manifest=tb_manifest,
+    )
+    assert "--force-build" not in seen_cmds[0]
+    assert "ARM64 without --terminalbench-force-build" in capsys.readouterr().err
+
+    # With --terminalbench-force-build via CLI: passes --force-build and emits no ARM64 emulation warning.
+    status = main(
+        [
+            "accuracy",
+            "stage1",
+            "--base-url",
+            "http://127.0.0.1:8000/v1",
+            "--model",
+            "local-qwen",
+            "--output-dir",
+            str(tmp_path / "arm64-force-build"),
+            "--profile",
+            "standard",
+            "--evals",
+            "terminalbench_v2_1",
+            "--terminalbench-force-build",
+        ]
+    )
+    assert status == 0
+    captured = capsys.readouterr()
+    assert "ARM64 without --terminalbench-force-build" not in captured.err
+    assert "--force-build" in seen_cmds[1]

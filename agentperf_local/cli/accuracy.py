@@ -166,6 +166,7 @@ def _run_terminalbench_if_scheduled(
         temperature=read_optional_number(namespace, "temperature"),
         concurrency=max(1, effective_concurrency),
         harbor_bin=read_optional_string(namespace, "harbor_bin"),
+        force_build=read_boolean(namespace, "terminalbench_force_build"),
         resume=resume,
     )
     try:
