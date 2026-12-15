@@ -11,12 +11,13 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
 import httpx
 import orjson
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr, model_validator
 
+from agentperf_local.accuracy._io import write_bytes_atomic
 from agentperf_local.accuracy.bundle import load_manifest, load_stage0_reference
 from agentperf_local.accuracy.models import (
     GateStatus,
@@ -35,6 +36,8 @@ from agentperf_local.client.endpoint import (
     url_is_cleartext_remote,
 )
 from agentperf_local.common.json_types import JsonObject, normalize_json_object
+from agentperf_local.common.models import replace_fields
+from agentperf_local.common.statistics import percentile
 
 STAGE0_REPORT_FILENAME = "stage0_report.json"
 STAGE0_POSITIONS_FILENAME = "stage0_positions.jsonl"
@@ -45,11 +48,19 @@ DEFAULT_STAGE0_MAX_RETRIES = 4
 HIGH_CONF_PROB_THRESHOLD = 0.9
 _KL_EPS = 1e-9
 _RETRYABLE_STATUS_CODES = frozenset((429, 500, 502, 503, 504))
+_FATAL_STATUS_CODES = frozenset((401, 403, 404))
 _TOKEN_ID_PREFIX = "token_id:"
 
 
-@dataclass(slots=True)
-class Stage0ProbeConfig:
+class _Stage0HttpError(RuntimeError):
+    """Carry the HTTP status code for non-retryable Stage 0 responses."""
+
+    def __init__(self, status_code: int, message: str) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class Stage0ProbeConfig(BaseModel, frozen=True):
     """Configure one Stage 0 KL probe run."""
 
     base_url: str
@@ -66,6 +77,23 @@ class Stage0ProbeConfig:
     check_self_repeat: bool = False
     auto_self_repeat_on_red: bool = True
     max_docs: int | None = None
+
+    @model_validator(mode="after")
+    def check_invariants(self) -> Self:
+        normalized = normalize_base_url(self.base_url)
+        if self.api_key is not None and url_is_cleartext_remote(normalized):
+            raise ValueError("refusing to send an API key over cleartext HTTP to a non-loopback host")
+        if self.top_k < 1:
+            raise ValueError("top_k must be at least 1")
+        if self.concurrency < 1:
+            raise ValueError("concurrency must be at least 1")
+        if self.timeout_seconds <= 0.0:
+            raise ValueError("timeout_seconds must be positive")
+        if self.max_retries < 1:
+            raise ValueError("max_retries must be at least 1")
+        if self.max_docs is not None and self.max_docs < 1:
+            raise ValueError("max_docs must be at least 1")
+        return self
 
 
 @dataclass(slots=True)
@@ -163,8 +191,14 @@ class _StepProbeClient:
                     time.sleep(min(2.0 * (attempt + 1), 10.0))
                 continue
             if response.status_code != 200:
-                raise RuntimeError(f"{self.model}: HTTP {response.status_code}: {response.text[:300]}")
-            payload = normalize_json_object(orjson.loads(response.content))
+                raise _Stage0HttpError(
+                    response.status_code,
+                    f"{self.model}: HTTP {response.status_code}: {response.text[:300]}",
+                )
+            try:
+                payload = normalize_json_object(orjson.loads(response.content))
+            except (orjson.JSONDecodeError, ValueError) as error:
+                raise RuntimeError(f"{self.model}: malformed completion JSON: {error}") from error
             self._record_usage(payload, time.monotonic() - started)
             return payload
         raise RuntimeError(f"{self.model}: /completions failed after {self.max_retries} attempts ({last_error})")
@@ -208,14 +242,11 @@ class _StepProbeClient:
         payload = self._post_completion(body)
 
         usage = payload.get("usage")
-        if isinstance(usage, dict):
-            reported_prompt = usage.get("prompt_tokens")
-            if (
-                isinstance(reported_prompt, int)
-                and not isinstance(reported_prompt, bool)
-                and reported_prompt != token_index
-            ):
-                return None
+        if not isinstance(usage, dict):
+            return None
+        reported_prompt = usage.get("prompt_tokens")
+        if not isinstance(reported_prompt, int) or isinstance(reported_prompt, bool) or reported_prompt != token_index:
+            return None
 
         return _parse_step_distribution(prefix.id, token_index, payload)
 
@@ -233,8 +264,8 @@ def _parse_step_distribution(doc: str, index: int, payload: JsonObject) -> Token
         return None
 
     # llama.cpp returns logprobs.content = [{id, token, logprob, top_logprobs: [{id, token, logprob}]}].
-    if "content" in raw_logprobs:
-        content = raw_logprobs.get("content")
+    content = raw_logprobs.get("content")
+    if content is not None:
         if not isinstance(content, list) or not content:
             return None
         first_entry = content[0]
@@ -289,10 +320,11 @@ def _parse_step_distribution(doc: str, index: int, payload: JsonObject) -> Token
         parsed_ids: list[int] = []
         for key, _ in pairs:
             suffix = key.removeprefix(_TOKEN_ID_PREFIX)
-            if not suffix.lstrip("-").isdigit():
+            try:
+                parsed_ids.append(int(suffix))
+            except ValueError:
                 parsed_ids = []
                 break
-            parsed_ids.append(int(suffix))
         if len(parsed_ids) == len(pairs):
             return TokenDistribution(
                 doc=doc,
@@ -326,7 +358,7 @@ def truncated_kl(
     q_sum = 0.0
     for token, lp in p.items():
         pi = math.exp(lp)
-        qi = math.exp(q[token]) if token in q else max(q_missing, _KL_EPS)
+        qi = max(math.exp(q[token]), _KL_EPS) if token in q else max(q_missing, _KL_EPS)
         kl += pi * (lp - math.log(qi))
         p_sum += pi
         q_sum += qi
@@ -336,15 +368,11 @@ def truncated_kl(
     return max(kl, 0.0)
 
 
-def percentile(values: Sequence[float], q: float) -> float:
-    """Return the linear-interpolated quantile `q` in [0, 1] of `values`."""
-    if not values:
+def _require_percentile(values: Sequence[float], fraction: float) -> float:
+    result = percentile(values, fraction)
+    if result is None:
         raise ValueError("cannot compute percentile of empty sequence")
-    ordered = sorted(values)
-    at = q * (len(ordered) - 1)
-    low = int(at)
-    high = min(low + 1, len(ordered) - 1)
-    return ordered[low] + (ordered[high] - ordered[low]) * (at - low)
+    return result
 
 
 def _keyed_distribution(dist: TokenDistribution, by_id: bool, top_k: int) -> dict[int | str, float]:
@@ -357,22 +385,51 @@ def _keyed_distribution(dist: TokenDistribution, by_id: bool, top_k: int) -> dic
     return out
 
 
-def compare_distributions(
+def _compare_distributions_with_drops(
     reference: Sequence[TokenDistribution],
     candidate: Sequence[TokenDistribution],
     prefixes: Sequence[Stage0Prefix],
     *,
     top_k: int = DEFAULT_STAGE0_TOP_K,
-) -> tuple[tuple[Stage0PositionScore, ...], Literal["token_id", "token_text"]]:
-    """Score every shared cut position between reference and candidate distributions."""
+) -> tuple[tuple[Stage0PositionScore, ...], Literal["token_id", "token_text"], int]:
     prefix_by_id = {prefix.id: prefix for prefix in prefixes}
     cand_by_pos = {(dist.doc, dist.index): dist for dist in candidate}
     pairs = [(ref, cand_by_pos[(ref.doc, ref.index)]) for ref in reference if (ref.doc, ref.index) in cand_by_pos]
     if not pairs:
         raise ValueError("reference and candidate share no scored positions")
-    by_id = all(ref.ids is not None and cand.ids is not None for ref, cand in pairs)
+
+    dropped = 0
+    if any(ref.toks is None for ref, _ in pairs):
+        compatible = [(ref, cand) for ref, cand in pairs if ref.ids is not None and cand.ids is not None]
+        dropped = len(pairs) - len(compatible)
+        if not compatible:
+            raise ValueError(
+                "reference distributions require token-id joins, but candidate returned no token IDs "
+                "(verify the server supports return_tokens_as_token_ids)"
+            )
+        by_id = True
+    elif all(ref.ids is not None and cand.ids is not None for ref, cand in pairs):
+        compatible = pairs
+        by_id = True
+    else:
+        tok_pairs = [(ref, cand) for ref, cand in pairs if ref.toks is not None and cand.toks is not None]
+        id_pairs = [(ref, cand) for ref, cand in pairs if ref.ids is not None and cand.ids is not None]
+        if len(tok_pairs) == len(pairs):
+            compatible = tok_pairs
+            by_id = False
+        elif id_pairs:
+            compatible = id_pairs
+            dropped = len(pairs) - len(id_pairs)
+            by_id = True
+        elif tok_pairs:
+            compatible = tok_pairs
+            dropped = len(pairs) - len(tok_pairs)
+            by_id = False
+        else:
+            raise ValueError("reference and candidate share no compatible token-id or token-text distributions")
+
     scores: list[Stage0PositionScore] = []
-    for ref, cand in pairs:
+    for ref, cand in compatible:
         p = _keyed_distribution(ref, by_id, top_k)
         q = _keyed_distribution(cand, by_id, top_k)
         p_floor = min(p.values())
@@ -398,7 +455,19 @@ def compare_distributions(
             )
         )
     joined_by: Literal["token_id", "token_text"] = "token_id" if by_id else "token_text"
-    return tuple(scores), joined_by
+    return tuple(scores), joined_by, dropped
+
+
+def compare_distributions(
+    reference: Sequence[TokenDistribution],
+    candidate: Sequence[TokenDistribution],
+    prefixes: Sequence[Stage0Prefix],
+    *,
+    top_k: int = DEFAULT_STAGE0_TOP_K,
+) -> tuple[tuple[Stage0PositionScore, ...], Literal["token_id", "token_text"]]:
+    """Score every shared cut position between reference and candidate distributions."""
+    scores, joined_by, _ = _compare_distributions_with_drops(reference, candidate, prefixes, top_k=top_k)
+    return scores, joined_by
 
 
 def evaluate_stage0_gate(
@@ -513,13 +582,21 @@ def _collect_pass(
 ) -> tuple[tuple[TokenDistribution, ...], Stage0Cost]:
     started = time.monotonic()
     client.cost = _CostAccumulator(model=client.model)
+    abort_event = threading.Event()
 
     def _probe_doc(prefix: Stage0Prefix) -> list[TokenDistribution]:
         collected: list[TokenDistribution] = []
         # Traverse cuts in ascending order so the server prompt cache can reuse each prefix.
         for char_offset, token_index in prefix.cuts:
+            if abort_event.is_set():
+                return collected
             try:
                 dist = client.probe_step(prefix, char_offset, token_index)
+            except _Stage0HttpError as error:
+                if error.status_code in _FATAL_STATUS_CODES:
+                    abort_event.set()
+                    raise
+                dist = None
             except RuntimeError:
                 dist = None
             if dist is None:
@@ -562,8 +639,8 @@ def _summarize_stage0_scores(
     kl_all_raw = statistics.fmean(all_kls)
     kl_mid_raw = statistics.fmean(mid_kls) if mid_kls else None
     kl_long_raw = statistics.fmean(long_kls) if long_kls else None
-    kl_p95_raw = percentile(all_kls, 0.95)
-    kl_p99_raw = percentile(all_kls, 0.99)
+    kl_p95_raw = _require_percentile(all_kls, 0.95)
+    kl_p99_raw = _require_percentile(all_kls, 0.99)
 
     floor = reference.native_repeat_floor
     kl_all_net = max(kl_all_raw - floor.all, 0.0)
@@ -602,7 +679,7 @@ def _summarize_stage0_scores(
             kl_all_mean=round(sr_mean, 6),
             kl_mid_mean=round(statistics.fmean(sr_mid), 6) if sr_mid else None,
             kl_long_mean=round(statistics.fmean(sr_long), 6) if sr_long else None,
-            kl_p95=round(percentile(sr_all, 0.95), 6),
+            kl_p95=round(_require_percentile(sr_all, 0.95), 6),
             downgraded_red_to_yellow=downgraded,
         )
         if downgraded:
@@ -655,25 +732,24 @@ def write_stage0_artifacts(
     output_dir.mkdir(parents=True, exist_ok=True)
     report_path = output_dir / STAGE0_REPORT_FILENAME
     positions_path = output_dir / STAGE0_POSITIONS_FILENAME
-    report_path.write_bytes(
-        orjson.dumps(report.model_dump(mode="json"), option=orjson.OPT_INDENT_2 | orjson.OPT_APPEND_NEWLINE)
+    write_bytes_atomic(
+        report_path,
+        orjson.dumps(report.model_dump(mode="json"), option=orjson.OPT_INDENT_2 | orjson.OPT_APPEND_NEWLINE),
     )
     lines = b"".join(orjson.dumps(row.model_dump(mode="json")) + b"\n" for row in positions)
-    positions_path.write_bytes(lines)
+    write_bytes_atomic(positions_path, lines)
     return report_path, positions_path
 
 
 def run_stage0_probe(config: Stage0ProbeConfig) -> tuple[Stage0Report, tuple[Stage0PositionScore, ...]]:
     """Run the complete Stage 0 KL probe against the candidate server and optionally re-probe for Option A."""
-    if config.top_k < 1:
-        raise ValueError("top_k must be at least 1")
-    if config.concurrency < 1:
-        raise ValueError("concurrency must be at least 1")
-    if config.max_docs is not None and config.max_docs < 1:
-        raise ValueError("max_docs must be at least 1")
-
     manifest = load_manifest(config.bundle_dir, verify_checksums=True)
-    reference = load_stage0_reference(config.reference_model_id, config.bundle_dir, verify_checksums=True)
+    reference = load_stage0_reference(
+        config.reference_model_id,
+        config.bundle_dir,
+        verify_checksums=False,
+        manifest=manifest,
+    )
     prefixes = reference.prefixes[: config.max_docs] if config.max_docs is not None else reference.prefixes
     selected_doc_ids = {prefix.id for prefix in prefixes}
     ref_dists = tuple(dist for dist in reference.reference_distributions if dist.doc in selected_doc_ids)
@@ -691,18 +767,27 @@ def run_stage0_probe(config: Stage0ProbeConfig) -> tuple[Stage0Report, tuple[Sta
     )
     try:
         cand_dists, cost = _collect_pass(client, prefixes, config.concurrency)
-        positions, joined_by = compare_distributions(ref_dists, cand_dists, prefixes, top_k=config.top_k)
+        positions, joined_by, dropped = _compare_distributions_with_drops(
+            ref_dists,
+            cand_dists,
+            prefixes,
+            top_k=config.top_k,
+        )
+        total_skipped = cost.skipped_positions + dropped
+        adjusted_cost = (
+            replace_fields(cost, positions=len(positions), skipped_positions=total_skipped) if dropped else cost
+        )
         initial_report, coverage_red = _summarize_stage0_scores(
             positions,
             reference,
             candidate_model=config.model,
             base_url=config.base_url,
             positions_expected=expected_positions,
-            positions_skipped=cost.skipped_positions,
+            positions_skipped=total_skipped,
             expected_workloads=expected_workloads,
             joined_by=joined_by,
             gating=manifest.gating,
-            cost=cost,
+            cost=adjusted_cost,
         )
 
         should_self_repeat = config.check_self_repeat or (
@@ -710,24 +795,42 @@ def run_stage0_probe(config: Stage0ProbeConfig) -> tuple[Stage0Report, tuple[Sta
         )
         final_report = initial_report
         if should_self_repeat:
-            cand_dists_pass2, _ = _collect_pass(client, prefixes, config.concurrency)
+            cand_dists_pass2, cost2 = _collect_pass(client, prefixes, config.concurrency)
+            combined_cost = Stage0Cost(
+                model=adjusted_cost.model,
+                requests=adjusted_cost.requests + cost2.requests,
+                prompt_tokens=adjusted_cost.prompt_tokens + cost2.prompt_tokens,
+                cached_prompt_tokens=adjusted_cost.cached_prompt_tokens + cost2.cached_prompt_tokens,
+                generated_tokens=adjusted_cost.generated_tokens + cost2.generated_tokens,
+                positions=adjusted_cost.positions,
+                skipped_positions=adjusted_cost.skipped_positions,
+                wall_seconds=round(adjusted_cost.wall_seconds + cost2.wall_seconds, 4),
+                request_seconds=round(adjusted_cost.request_seconds + cost2.request_seconds, 4),
+            )
+            self_repeat_positions: tuple[Stage0PositionScore, ...] = ()
             if cand_dists_pass2:
-                self_repeat_positions, _ = compare_distributions(
-                    cand_dists, cand_dists_pass2, prefixes, top_k=config.top_k
-                )
+                try:
+                    self_repeat_positions, _ = compare_distributions(
+                        cand_dists, cand_dists_pass2, prefixes, top_k=config.top_k
+                    )
+                except ValueError:
+                    self_repeat_positions = ()
+            if self_repeat_positions:
                 final_report, _ = _summarize_stage0_scores(
                     positions,
                     reference,
                     candidate_model=config.model,
                     base_url=config.base_url,
                     positions_expected=expected_positions,
-                    positions_skipped=cost.skipped_positions,
+                    positions_skipped=total_skipped,
                     expected_workloads=expected_workloads,
                     joined_by=joined_by,
                     gating=manifest.gating,
-                    cost=cost,
+                    cost=combined_cost,
                     self_repeat_scores=self_repeat_positions,
                 )
+            else:
+                final_report = replace_fields(initial_report, cost=combined_cost)
     finally:
         client.close()
 

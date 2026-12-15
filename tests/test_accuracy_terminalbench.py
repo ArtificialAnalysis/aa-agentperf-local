@@ -36,8 +36,10 @@ from agentperf_local.accuracy.terminalbench import (
     TERMINALBENCH_GRADES_FILENAME,
     TerminalBenchRunConfig,
     build_harbor_command,
+    format_harbor_model,
     load_terminalbench_grades,
     normalize_harbor_task_name,
+    parse_harbor_job_results,
     run_terminalbench_tasks,
 )
 from agentperf_local.cli import main
@@ -75,8 +77,8 @@ def test_terminalbench_manifest_profiles_and_stage1_refs() -> None:
     assert tuple(task.id_aa for task in standard_tb_only.terminalbench_tasks) == EXPECTED_TB_TASK_IDS
     assert standard_tb_only.attempts == ()
 
-    small_bank = load_stage1_bank("small", evals=("ifbench", "bfcl_single_turn", "terminalbench_v2_1"))
-    assert small_bank.terminalbench_tasks == ()
+    with pytest.raises(ValueError, match="does not include eval"):
+        load_stage1_bank("small", evals=("ifbench", "bfcl_single_turn", "terminalbench_v2_1"))
 
     forbidden_keys = {"user_prompt", "system_prompt", "question", "problem", "gold_answer", "answer"}
     for ref_entry in manifest.stage1_references:
@@ -120,7 +122,7 @@ def test_build_harbor_command_dataset_and_local_path(tmp_path: Path) -> None:
     local_cmd = build_harbor_command(
         harbor_cmd=("/usr/local/bin/harbor",),
         task_ids=("mteb-retrieve",),
-        model="vllm/my-model",
+        model="Qwen/Qwen3-32B",
         base_url="http://127.0.0.1:8000/v1",
         jobs_dir=jobs_dir,
         job_name="tb21-local",
@@ -130,7 +132,9 @@ def test_build_harbor_command_dataset_and_local_path(tmp_path: Path) -> None:
     assert "--path" in local_cmd and local_cmd[local_cmd.index("--path") + 1] == str(local_dir)
     assert "--dataset" not in local_cmd
     assert "--force-build" in local_cmd
-    assert local_cmd[local_cmd.index("--model") + 1] == "vllm/my-model"
+    assert local_cmd[local_cmd.index("--model") + 1] == "openai/Qwen/Qwen3-32B"
+    assert format_harbor_model("openai/my-model") == "openai/my-model"
+    assert format_harbor_model("Qwen/Qwen3-32B") == "openai/Qwen/Qwen3-32B"
 
 
 def test_normalize_harbor_task_name_handles_bare_and_namespaced_ids() -> None:
@@ -189,12 +193,12 @@ def test_terminalbench_runner_parses_trials_resumes_and_scores_offline(
         cmd: list[str],
         *,
         env: dict[str, str],
-        capture_output: bool,
-        text: bool,
+        stdout: object,
+        stderr: object,
         timeout: float,
         check: bool,
-    ) -> subprocess.CompletedProcess[str]:
-        del capture_output, text, timeout, check
+    ) -> subprocess.CompletedProcess[bytes]:
+        del stdout, stderr, timeout, check
         recorded_invocations.append((list(cmd), dict(env)))
         jobs_dir = Path(cmd[cmd.index("--jobs-dir") + 1])
         job_name = cmd[cmd.index("--job-name") + 1]
@@ -216,7 +220,7 @@ def test_terminalbench_runner_parses_trials_resumes_and_scores_offline(
             assert requested == [subset[2].id_aa]
             _write_trial_result(job_dir, task_name=f"{task_name_prefix}{requested[0]}", reward=1.0, output_tokens=5000)
 
-        return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+        return subprocess.CompletedProcess(cmd, 0)
 
     monkeypatch.setattr("agentperf_local.accuracy.terminalbench.subprocess.run", fake_subprocess_run)
 
@@ -333,17 +337,21 @@ def _synthetic_tb_ref() -> Stage1ReferenceBundle:
 
 
 @pytest.mark.parametrize(
-    ("num_failures", "token_multiplier", "expected_status"),
+    ("num_failures", "failed_repeats", "token_multiplier", "expected_status"),
     [
-        (1, 1.0, "GREEN"),
-        (2, 1.0, "YELLOW"),
-        (3, 1.0, "RED"),
-        # Token blowup >= 2.00x with CI low > 1.10x triggers RED even when 8/8 pass.
-        (0, 2.2, "RED"),
+        (1, 1, 1.0, "GREEN"),
+        (2, 1, 1.0, "YELLOW"),
+        # Unconfirmed delta_fails >= 3 (only 1 repeat on failed tasks) stays YELLOW until confirmed.
+        (3, 1, 1.0, "YELLOW"),
+        # Confirmed delta_fails >= 3 across >= 3 repeats on failed tasks fires RED.
+        (3, 3, 1.0, "RED"),
+        # Token blowup >= 2.00x with CI low > 1.10x triggers immediate RED even when 8/8 pass.
+        (0, 1, 2.2, "RED"),
     ],
 )
 def test_terminalbench_coding_gating_rules(
     num_failures: int,
+    failed_repeats: int,
     token_multiplier: float,
     expected_status: str,
 ) -> None:
@@ -353,34 +361,36 @@ def test_terminalbench_coding_gating_rules(
     grades: list[TerminalBenchGrade] = []
     for idx, task in enumerate(bank.terminalbench_tasks):
         passed = idx >= num_failures
-        attempt_id = f"terminalbench_v2_1:{task.id_aa}:r0"
+        reps = 1 if passed else failed_repeats
         tokens = int(round(5000.0 * token_multiplier))
-        responses.append(
-            Stage1AttemptRecord(
-                attempt_id=attempt_id,
-                eval_name="terminalbench_v2_1",
-                id_aa=task.id_aa,
-                repeat_index=0,
-                rank=task.rank,
-                status="completed",
-                response_text="",
-                output_tokens=tokens,
-                finish_reason="stop",
-                latency_seconds=30.0,
-                cross_model_median_tokens=task.cross_model_median_tokens,
-                created_utc="2026-12-14T00:00:00+00:00",
+        for rep in range(reps):
+            attempt_id = f"terminalbench_v2_1:{task.id_aa}:r{rep}"
+            responses.append(
+                Stage1AttemptRecord(
+                    attempt_id=attempt_id,
+                    eval_name="terminalbench_v2_1",
+                    id_aa=task.id_aa,
+                    repeat_index=rep,
+                    rank=task.rank,
+                    status="completed",
+                    response_text="",
+                    output_tokens=tokens,
+                    finish_reason="stop",
+                    latency_seconds=30.0,
+                    cross_model_median_tokens=task.cross_model_median_tokens,
+                    created_utc="2026-12-14T00:00:00+00:00",
+                )
             )
-        )
-        grades.append(
-            TerminalBenchGrade(
-                attempt_id=attempt_id,
-                id_aa=task.id_aa,
-                repeat_index=0,
-                passed=passed,
-                reward=1.0 if passed else 0.0,
-                output_tokens=tokens,
+            grades.append(
+                TerminalBenchGrade(
+                    attempt_id=attempt_id,
+                    id_aa=task.id_aa,
+                    repeat_index=rep,
+                    passed=passed,
+                    reward=1.0 if passed else 0.0,
+                    output_tokens=tokens,
+                )
             )
-        )
 
     report, _ = score_accuracy_run(
         bank=bank,
@@ -398,6 +408,29 @@ def test_terminalbench_coding_gating_rules(
         assert report.terminalbench.coding_token_ratio == pytest.approx(token_multiplier, abs=0.02)
         assert report.terminalbench.coding_token_ci95_low is not None
         assert report.terminalbench.coding_token_ci95_low > 1.10
+
+
+def test_parse_harbor_job_results_handles_corrupt_json_and_missing_verifier(tmp_path: Path) -> None:
+    tb_manifest = load_terminalbench_id_manifest()
+    subset = tb_manifest.tasks[:3]
+    job_dir = tmp_path / "job"
+    _write_trial_result(job_dir, task_name=subset[0].id_aa, reward=1.0, output_tokens=5000)
+
+    corrupt_dir = job_dir / f"{subset[1].id_aa}__corrupt"
+    corrupt_dir.mkdir(parents=True)
+    (corrupt_dir / "result.json").write_bytes(b"{not valid json")
+
+    no_verifier_dir = job_dir / f"{subset[2].id_aa}__noverifier"
+    no_verifier_dir.mkdir(parents=True)
+    (no_verifier_dir / "result.json").write_bytes(
+        orjson.dumps({"task_name": subset[2].id_aa, "verifier_result": None, "exception_info": None})
+    )
+
+    records, grades = parse_harbor_job_results(job_dir, subset)
+    assert [r.status for r in records] == ["completed", "error", "error"]
+    assert [g.passed for g in grades] == [True, False, False]
+    assert grades[1].error_type == "missing_trial"
+    assert grades[2].error_type == "missing_verifier_result"
 
 
 def test_terminalbench_force_build_flag_and_arm64_emulation_warning(
@@ -423,12 +456,12 @@ def test_terminalbench_force_build_flag_and_arm64_emulation_warning(
         cmd: list[str],
         *,
         env: dict[str, str],
-        capture_output: bool,
-        text: bool,
+        stdout: object,
+        stderr: object,
         timeout: float,
         check: bool,
-    ) -> subprocess.CompletedProcess[str]:
-        del env, capture_output, text, timeout, check
+    ) -> subprocess.CompletedProcess[bytes]:
+        del env, stdout, stderr, timeout, check
         seen_cmds.append(list(cmd))
         jobs_dir = Path(cmd[cmd.index("--jobs-dir") + 1])
         job_name = cmd[cmd.index("--job-name") + 1]
@@ -438,7 +471,7 @@ def test_terminalbench_force_build_flag_and_arm64_emulation_warning(
             reward=1.0,
             output_tokens=6000,
         )
-        return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+        return subprocess.CompletedProcess(cmd, 0)
 
     monkeypatch.setattr("agentperf_local.accuracy.terminalbench.subprocess.run", fake_run)
 

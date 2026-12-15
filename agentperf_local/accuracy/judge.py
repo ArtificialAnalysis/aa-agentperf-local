@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import asyncio
-import os
+import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
 import httpx
 import orjson
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr, model_validator
 
+from agentperf_local.accuracy._io import append_jsonl_record, load_jsonl_by_attempt_id
 from agentperf_local.accuracy.models import (
     HleJudgeGrade,
     HleTask,
@@ -29,7 +30,6 @@ from agentperf_local.client.endpoint import (
     url_is_cleartext_remote,
 )
 from agentperf_local.common.json_types import JsonObject, normalize_json_object
-from agentperf_local.common.models import read_record
 
 HLE_GRADES_FILENAME = "hle_judge_grades.jsonl"
 OMNISCIENCE_GRADES_FILENAME = "omniscience_judge_grades.jsonl"
@@ -37,9 +37,12 @@ DEFAULT_JUDGE_CONCURRENCY = 8
 DEFAULT_JUDGE_TIMEOUT_SECONDS = 120.0
 DEFAULT_JUDGE_MAX_RETRIES = 3
 OMNISCIENCE_METRIC_MULTIPLIER = 100.0
+_MAX_JUDGE_RESPONSE_CHARS = 32_000
 _RETRYABLE_STATUS_CODES = frozenset((429, 500, 502, 503, 504))
 _FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
+_OMNI_EXPLICIT_RE = re.compile(r"(?:grade|answer)\s*[:\-]\s*([A-D])\b", re.IGNORECASE)
 _OMNI_LETTER_RE = re.compile(r"\b([A-D])\b")
+_NO_TEMPERATURE_MODEL_PREFIXES = ("o1", "o3", "o4", "gpt-5")
 
 HLE_JUDGE_PROMPT_JSON = (
     "Judge whether the following [response] to [question] is correct or not based on the precise and unambiguous "
@@ -199,8 +202,7 @@ _OMNI_GRADE_LABELS: dict[OmniscienceGradeLetter, OmniscienceGradeLabel] = {
 _OMNI_LETTER_MAP: dict[str, OmniscienceGradeLetter] = {"A": "A", "B": "B", "C": "C", "D": "D"}
 
 
-@dataclass(slots=True)
-class JudgeConfig:
+class JudgeConfig(BaseModel, frozen=True):
     """Configure optional local LLM judging for HLE and Public Omniscience."""
 
     base_url: str
@@ -210,13 +212,51 @@ class JudgeConfig:
     timeout_seconds: float = DEFAULT_JUDGE_TIMEOUT_SECONDS
     max_retries: int = DEFAULT_JUDGE_MAX_RETRIES
 
+    @model_validator(mode="after")
+    def check_invariants(self) -> Self:
+        normalized = normalize_base_url(self.base_url)
+        if self.api_key is not None and url_is_cleartext_remote(normalized):
+            raise ValueError("refusing to send a judge API key over cleartext HTTP to a non-loopback host")
+        if self.concurrency < 1:
+            raise ValueError("judge concurrency must be at least 1")
+        if self.timeout_seconds <= 0.0:
+            raise ValueError("judge timeout_seconds must be positive")
+        if self.max_retries < 1:
+            raise ValueError("judge max_retries must be at least 1")
+        return self
+
+
+def _truncate_for_judge(text: str, max_chars: int = _MAX_JUDGE_RESPONSE_CHARS) -> str:
+    if len(text) <= max_chars:
+        return text
+    half = max_chars // 2 - 40
+    omitted = len(text) - 2 * half
+    return f"{text[:half]}\n\n[... truncated {omitted} chars ...]\n\n{text[-half:]}"
+
+
+def _model_disallows_temperature(model: str) -> bool:
+    leaf = model.strip().rsplit("/", 1)[-1].lower()
+    return any(leaf == prefix or leaf.startswith(f"{prefix}-") for prefix in _NO_TEMPERATURE_MODEL_PREFIXES)
+
 
 def parse_omniscience_grade_letter(response_text: str) -> OmniscienceGradeLetter | None:
     """Extract one rubric letter A-D from the Omniscience judge reply."""
-    match = _OMNI_LETTER_RE.search(response_text)
-    if match is None:
+    stripped = response_text.strip()
+    if stripped in _OMNI_LETTER_MAP:
+        return _OMNI_LETTER_MAP[stripped]
+
+    explicit = _OMNI_EXPLICIT_RE.findall(stripped)
+    if explicit:
+        return _OMNI_LETTER_MAP[explicit[-1].upper()]
+
+    non_empty_lines = [line.strip() for line in stripped.splitlines() if line.strip()]
+    if non_empty_lines and non_empty_lines[-1] in _OMNI_LETTER_MAP:
+        return _OMNI_LETTER_MAP[non_empty_lines[-1]]
+
+    matches = _OMNI_LETTER_RE.findall(stripped)
+    if not matches:
         return None
-    return _OMNI_LETTER_MAP[match.group(1)]
+    return _OMNI_LETTER_MAP[matches[-1]]
 
 
 def score_from_omniscience_letter(grade_letter: OmniscienceGradeLetter) -> float:
@@ -228,25 +268,47 @@ def score_from_omniscience_letter(grade_letter: OmniscienceGradeLetter) -> float
     return 0.0
 
 
+def _decode_first_json_object(text: str) -> JsonObject:
+    decoder = json.JSONDecoder()
+    pos = 0
+    while True:
+        start = text.find("{", pos)
+        if start == -1:
+            raise ValueError("no JSON object found in HLE judge response")
+        try:
+            parsed, _ = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            pos = start + 1
+            continue
+        if isinstance(parsed, dict):
+            return normalize_json_object(parsed)
+        pos = start + 1
+
+
 def parse_hle_judge_response(raw_text: str) -> tuple[str, str, Literal["yes", "no"], int]:
     """Parse structured JSON fields from an HLE judge response."""
     stripped = raw_text.strip()
-    candidate = stripped
     fence_match = _FENCE_RE.search(stripped)
     if fence_match is not None:
-        candidate = fence_match.group(1)
-    elif "{" in stripped and "}" in stripped:
-        candidate = stripped[stripped.find("{") : stripped.rfind("}") + 1]
+        try:
+            decoded = normalize_json_object(orjson.loads(fence_match.group(1)))
+        except (orjson.JSONDecodeError, ValueError):
+            decoded = _decode_first_json_object(stripped)
+    else:
+        decoded = _decode_first_json_object(stripped)
 
-    decoded = normalize_json_object(orjson.loads(candidate))
     raw_extracted = decoded.get("extracted_final_answer")
     extracted = str(raw_extracted) if raw_extracted is not None else "None"
     raw_reasoning = decoded.get("reasoning")
     reasoning = str(raw_reasoning) if raw_reasoning is not None else ""
     raw_correct = decoded.get("correct")
-    if not isinstance(raw_correct, str) or raw_correct.strip().lower() not in {"yes", "no"}:
+    correct: Literal["yes", "no"]
+    if isinstance(raw_correct, bool):
+        correct = "yes" if raw_correct else "no"
+    elif isinstance(raw_correct, str) and raw_correct.strip().lower() in {"yes", "no"}:
+        correct = "yes" if raw_correct.strip().lower() == "yes" else "no"
+    else:
         raise ValueError(f"HLE judge returned invalid 'correct' field: {raw_correct!r}")
-    correct: Literal["yes", "no"] = "yes" if raw_correct.strip().lower() == "yes" else "no"
     raw_conf = decoded.get("confidence")
     if isinstance(raw_conf, int) and not isinstance(raw_conf, bool):
         confidence = max(0, min(100, raw_conf))
@@ -262,35 +324,20 @@ def parse_hle_judge_response(raw_text: str) -> tuple[str, str, Literal["yes", "n
 
 def load_hle_grades(path: Path) -> tuple[HleJudgeGrade, ...]:
     """Read previously recorded HLE judge grades from a JSONL file."""
-    if not path.is_file():
-        return ()
-    by_id: dict[str, HleJudgeGrade] = {}
-    for line_number, raw_line in enumerate(path.read_bytes().splitlines(), start=1):
-        if not raw_line.strip():
-            continue
-        grade = read_record(HleJudgeGrade, raw_line, f"{path.name}:{line_number}")
-        by_id[grade.attempt_id] = grade
-    return tuple(by_id.values())
+    return load_jsonl_by_attempt_id(
+        path,
+        HleJudgeGrade,
+        should_replace=lambda existing, new: existing.error is not None or new.error is None,
+    )
 
 
 def load_omniscience_grades(path: Path) -> tuple[OmniscienceJudgeGrade, ...]:
     """Read previously recorded Omniscience judge grades from a JSONL file."""
-    if not path.is_file():
-        return ()
-    by_id: dict[str, OmniscienceJudgeGrade] = {}
-    for line_number, raw_line in enumerate(path.read_bytes().splitlines(), start=1):
-        if not raw_line.strip():
-            continue
-        grade = read_record(OmniscienceJudgeGrade, raw_line, f"{path.name}:{line_number}")
-        by_id[grade.attempt_id] = grade
-    return tuple(by_id.values())
-
-
-def _append_line(path: Path, payload: bytes) -> None:
-    with path.open("ab") as target:
-        target.write(payload + b"\n")
-        target.flush()
-        os.fsync(target.fileno())
+    return load_jsonl_by_attempt_id(
+        path,
+        OmniscienceJudgeGrade,
+        should_replace=lambda existing, new: existing.error is not None or new.error is None,
+    )
 
 
 @dataclass(slots=True)
@@ -298,16 +345,19 @@ class _JudgeClient:
     config: JudgeConfig
     normalized_url: str
     headers: dict[str, str]
+    include_temperature: bool = True
 
     async def complete_text(self, client: httpx.AsyncClient, prompt: str) -> str:
         body: JsonObject = {
             "model": self.config.model,
             "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0,
             "stream": False,
         }
+        if self.include_temperature:
+            body["temperature"] = 0
         url = f"{self.normalized_url}/chat/completions"
         last_error = "unknown error"
+        retried_without_temp = False
         for retry in range(self.config.max_retries):
             try:
                 response = await client.post(url, json=body, headers=self.headers)
@@ -315,6 +365,16 @@ class _JudgeClient:
                 last_error = f"{type(error).__name__}: {error}"
                 if retry + 1 < self.config.max_retries:
                     await asyncio.sleep(min(1.5 * (retry + 1), 8.0))
+                continue
+            if (
+                response.status_code == 400
+                and "temperature" in body
+                and not retried_without_temp
+                and "temperature" in response.text.lower()
+            ):
+                del body["temperature"]
+                self.include_temperature = False
+                retried_without_temp = True
                 continue
             if response.status_code in _RETRYABLE_STATUS_CODES:
                 last_error = f"HTTP {response.status_code}: {response.text[:200]}"
@@ -349,16 +409,17 @@ async def judge_stage1_responses(
     output_dir: Path | None = None,
 ) -> tuple[tuple[HleJudgeGrade, ...], tuple[OmniscienceJudgeGrade, ...]]:
     """Grade completed HLE and Public Omniscience attempts with an OpenAI-compatible judge."""
-    if config.concurrency < 1:
-        raise ValueError("judge concurrency must be at least 1")
     normalized_url = normalize_base_url(config.base_url)
-    if config.api_key is not None and url_is_cleartext_remote(normalized_url):
-        raise ValueError("refusing to send a judge API key over cleartext HTTP to a non-loopback host")
 
     headers = {"User-Agent": MEASURED_USER_AGENT}
     if config.api_key is not None:
         headers["Authorization"] = f"Bearer {config.api_key.get_secret_value()}"
-    judge_client = _JudgeClient(config=config, normalized_url=normalized_url, headers=headers)
+    judge_client = _JudgeClient(
+        config=config,
+        normalized_url=normalized_url,
+        headers=headers,
+        include_temperature=not _model_disallows_temperature(config.model),
+    )
 
     hle_path = output_dir / HLE_GRADES_FILENAME if output_dir is not None else None
     omni_path = output_dir / OMNISCIENCE_GRADES_FILENAME if output_dir is not None else None
@@ -377,7 +438,7 @@ async def judge_stage1_responses(
         async with semaphore:
             prompt = HLE_JUDGE_PROMPT_JSON.format(
                 question=task.user_prompt,
-                response=record.response_text,
+                response=_truncate_for_judge(record.response_text),
                 correct_answer=task.gold_answer,
             )
             try:
@@ -395,7 +456,7 @@ async def judge_stage1_responses(
                     judge_model=config.model,
                     error=None,
                 )
-            except Exception as error:
+            except (httpx.HTTPError, RuntimeError, ValueError, orjson.JSONDecodeError) as error:
                 grade = HleJudgeGrade(
                     attempt_id=record.attempt_id,
                     id_aa=record.id_aa,
@@ -411,14 +472,14 @@ async def judge_stage1_responses(
             hle_results[record.attempt_id] = grade
             if hle_path is not None:
                 async with write_lock:
-                    _append_line(hle_path, orjson.dumps(grade.model_dump(mode="json")))
+                    append_jsonl_record(hle_path, orjson.dumps(grade.model_dump(mode="json")))
 
     async def _grade_omni(client: httpx.AsyncClient, record: Stage1AttemptRecord, task: OmniscienceTask) -> None:
         async with semaphore:
             prompt = OMNISCIENCE_GRADER_TEMPLATE.format(
                 question=task.user_prompt,
                 target=task.gold_answer,
-                predicted_answer=record.response_text,
+                predicted_answer=_truncate_for_judge(record.response_text),
             )
             try:
                 raw_text = await judge_client.complete_text(client, prompt)
@@ -436,7 +497,7 @@ async def judge_stage1_responses(
                     judge_model=config.model,
                     error=error_note,
                 )
-            except Exception as error:
+            except (httpx.HTTPError, RuntimeError, ValueError, orjson.JSONDecodeError) as error:
                 grade = OmniscienceJudgeGrade(
                     attempt_id=record.attempt_id,
                     id_aa=record.id_aa,
@@ -451,7 +512,7 @@ async def judge_stage1_responses(
             omni_results[record.attempt_id] = grade
             if omni_path is not None:
                 async with write_lock:
-                    _append_line(omni_path, orjson.dumps(grade.model_dump(mode="json")))
+                    append_jsonl_record(omni_path, orjson.dumps(grade.model_dump(mode="json")))
 
     timeout = httpx.Timeout(config.timeout_seconds, connect=30.0)
     async with httpx.AsyncClient(timeout=timeout) as client:
@@ -459,11 +520,17 @@ async def judge_stage1_responses(
         for record in responses:
             if record.status != "completed" or not record.response_text.strip():
                 continue
-            if record.eval_name == "hle" and record.attempt_id not in hle_results:
+            if record.eval_name == "hle":
+                cached_hle = hle_results.get(record.attempt_id)
+                if cached_hle is not None and cached_hle.error is None and cached_hle.judge_model == config.model:
+                    continue
                 hle_task = hle_tasks.get(record.id_aa)
                 if hle_task is not None:
                     coroutines.append(_grade_hle(client, record, hle_task))
-            elif record.eval_name == "omniscience_public" and record.attempt_id not in omni_results:
+            elif record.eval_name == "omniscience_public":
+                cached_omni = omni_results.get(record.attempt_id)
+                if cached_omni is not None and cached_omni.error is None and cached_omni.judge_model == config.model:
+                    continue
                 omni_task = omniscience_tasks.get(record.id_aa)
                 if omni_task is not None:
                     coroutines.append(_grade_omni(client, record, omni_task))

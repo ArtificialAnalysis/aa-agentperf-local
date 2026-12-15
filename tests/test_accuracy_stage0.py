@@ -25,7 +25,11 @@ from agentperf_local.accuracy.models import Stage0Report, TokenDistribution
 from agentperf_local.accuracy.stage0 import (
     STAGE0_POSITIONS_FILENAME,
     STAGE0_REPORT_FILENAME,
+    Stage0ProbeConfig,
+    _parse_step_distribution,
     evaluate_stage0_gate,
+    run_stage0_probe,
+    truncated_kl,
 )
 from agentperf_local.cli import main
 from agentperf_local.common.models import read_record
@@ -186,10 +190,15 @@ def test_list_refs_verifies_bundled_manifest_and_checksums(capsys: pytest.Captur
 def test_bundled_references_are_scrubbed_and_prompt_free() -> None:
     manifest = load_manifest(verify_checksums=True)
     for ref0 in manifest.stage0_references:
-        assert "aardvark" not in ref0.reference_host_slug.lower()
-        with gzip.open(BUNDLED_BATTERY_DIR / ref0.file, "rt", encoding="utf-8") as handle:
-            raw_text = handle.read()
-        assert "aardvark" not in raw_text.lower()
+        expected_slug = f"{ref0.model_id}-native-bf16"
+        assert ref0.reference_host_slug == expected_slug
+        bundle0 = load_stage0_reference(ref0.model_id, verify_checksums=True)
+        assert bundle0.reference_host_slug == expected_slug
+        for prefix in bundle0.prefixes:
+            assert prefix.source.startswith(expected_slug)
+        with gzip.open(BUNDLED_BATTERY_DIR / ref0.file, "rb") as handle:
+            raw_doc0 = orjson.loads(handle.read())
+        assert raw_doc0["reference_host_slug"] == expected_slug
 
     forbidden_keys = {"user_prompt", "system_prompt", "question", "problem", "gold_answer", "answer"}
     for ref1 in manifest.stage1_references:
@@ -199,6 +208,80 @@ def test_bundled_references_are_scrubbed_and_prompt_free() -> None:
         for eval_payload in raw_doc["evals"].values():
             for task_row in eval_payload["tasks"].values():
                 assert forbidden_keys.isdisjoint(task_row.keys())
+
+
+def test_reference_model_lookup_normalizes_hyphens_and_dots() -> None:
+    ref0 = load_stage0_reference("qwen3-8-27b", verify_checksums=False)
+    ref1 = load_stage1_reference("qwen3-8-27b", verify_checksums=False)
+    assert ref0.model_id == "qwen3.8-27b"
+    assert ref1.model_id == "qwen3.8-27b"
+
+
+def test_stage0_truncated_kl_extreme_negative_logprob_and_content_null() -> None:
+    kl = truncated_kl({1: -0.1, 2: -2.5}, {1: -1000.0, 2: -1000.0}, q_floor=-1000.0)
+    assert kl > 0.0
+
+    parsed = _parse_step_distribution(
+        "doc-1",
+        10,
+        {
+            "choices": [
+                {
+                    "logprobs": {
+                        "content": None,
+                        "top_logprobs": [{"token_id:42": -0.05, "token_id:99": -3.1}],
+                    }
+                }
+            ]
+        },
+    )
+    assert parsed is not None
+    assert parsed.ids == (42, 99)
+    assert parsed.lps == pytest.approx((-0.05, -3.1))
+
+
+@pytest.mark.parametrize("status_code", [401, 404])
+def test_stage0_fails_fast_on_401_and_404(status_code: int) -> None:
+    requests_seen = 0
+    lock = threading.Lock()
+
+    class FatalHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+        def do_POST(self) -> None:
+            nonlocal requests_seen
+            length = int(self.headers.get("Content-Length", "0"))
+            self.rfile.read(length)
+            with lock:
+                requests_seen += 1
+            encoded = orjson.dumps({"error": f"status {status_code}"})
+            self.send_response(status_code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), FatalHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with pytest.raises(RuntimeError, match=f"HTTP {status_code}"):
+            run_stage0_probe(
+                Stage0ProbeConfig(
+                    base_url=f"http://127.0.0.1:{port}/v1",
+                    model="missing-model",
+                    reference_model_id="qwen3.8-27b",
+                    max_docs=2,
+                    concurrency=1,
+                )
+            )
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    assert requests_seen == 1
 
 
 @pytest.mark.parametrize(

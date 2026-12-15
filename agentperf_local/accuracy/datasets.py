@@ -5,16 +5,18 @@ from __future__ import annotations
 import csv
 import io
 import os
-import secrets
-from collections.abc import Sequence
-from dataclasses import dataclass
+import re
+import time
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Self
 
 import httpx
 import huggingface_hub
 import orjson
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr, model_validator
 
+from agentperf_local.accuracy._io import write_bytes_atomic
 from agentperf_local.accuracy.models import (
     HleAnswerType,
     HleIdManifest,
@@ -25,8 +27,8 @@ from agentperf_local.accuracy.models import (
     OmniscienceTaskIdEntry,
 )
 from agentperf_local.client.endpoint import MEASURED_USER_AGENT
+from agentperf_local.common.identity import sha256_bytes
 from agentperf_local.common.json_types import JsonObject, normalize_json, normalize_json_object
-from agentperf_local.common.models import read_record
 
 HLE_CACHE_FILENAME = "hle_60.jsonl"
 OMNISCIENCE_CACHE_FILENAME = "omniscience_public_150.jsonl"
@@ -37,6 +39,10 @@ DEFAULT_HF_TOKEN_ENV = "HF_TOKEN"
 CACHE_DIR_ENV = "AGENTPERF_ACCURACY_CACHE_DIR"
 _HF_ROWS_PAGE_SIZE = 100
 _DEFAULT_FETCH_TIMEOUT_SECONDS = 60.0
+_HF_MAX_RETRIES = 3
+_HF_RETRYABLE_STATUS_CODES = frozenset((429, 500, 502, 503, 504))
+_SAFE_VERSION_RE = re.compile(r"[^A-Za-z0-9._-]+")
+_OMNI_ID_KEYS = ("id_aa", "question_id", "hf_question_id", "hf_id", "id")
 
 HLE_SYSTEM_EXACT_ANSWER = (
     "Your response should be in the following format:\n"
@@ -52,8 +58,7 @@ HLE_SYSTEM_MC = (
 )
 
 
-@dataclass(slots=True)
-class DatasetResolutionOptions:
+class DatasetResolutionOptions(BaseModel, frozen=True):
     """Configure local overrides, cache paths, and HF endpoints for runtime dataset resolution."""
 
     hle_jsonl: Path | None = None
@@ -65,6 +70,12 @@ class DatasetResolutionOptions:
     datasets_server_url: str = DEFAULT_HF_DATASETS_SERVER_URL
     hf_hub_url: str = DEFAULT_HF_HUB_BASE_URL
     timeout_seconds: float = _DEFAULT_FETCH_TIMEOUT_SECONDS
+
+    @model_validator(mode="after")
+    def check_invariants(self) -> Self:
+        if self.timeout_seconds <= 0.0:
+            raise ValueError("timeout_seconds must be positive")
+        return self
 
 
 def default_accuracy_cache_dir() -> Path:
@@ -111,16 +122,15 @@ def omniscience_system_prompt(topic: str, category: str) -> str:
     )
 
 
+def _cache_filename(prefix: str, version: str, repo: str) -> str:
+    safe_version = _SAFE_VERSION_RE.sub("_", version).strip("_") or "v"
+    repo_hash = sha256_bytes(repo.encode("utf-8")).removeprefix("sha256:")[:8]
+    return f"{prefix}_{safe_version}_{repo_hash}.jsonl"
+
+
 def _write_jsonl_atomic(path: Path, models: Sequence[HleTask] | Sequence[OmniscienceTask]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp")
     encoded = b"".join(orjson.dumps(item.model_dump(mode="json")) + b"\n" for item in models)
-    try:
-        temp_path.write_bytes(encoded)
-        temp_path.replace(path)
-    except BaseException:
-        temp_path.unlink(missing_ok=True)
-        raise
+    write_bytes_atomic(path, encoded)
 
 
 def _first_nonempty_str(row: JsonObject, keys: tuple[str, ...]) -> str | None:
@@ -129,6 +139,46 @@ def _first_nonempty_str(row: JsonObject, keys: tuple[str, ...]) -> str | None:
         if isinstance(value, str) and value.strip():
             return value
     return None
+
+
+def _first_nonempty_id(row: JsonObject, keys: tuple[str, ...]) -> str | None:
+    for key in keys:
+        value = row.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, int):
+            return str(value)
+        if isinstance(value, float) and value.is_integer():
+            return str(int(value))
+    return None
+
+
+def _get_with_retry(
+    client: httpx.Client,
+    url: str,
+    *,
+    headers: Mapping[str, str],
+    params: Mapping[str, str | int] | None = None,
+    error_context: str,
+) -> httpx.Response:
+    last_error = "unknown error"
+    for attempt in range(_HF_MAX_RETRIES):
+        try:
+            response = client.get(url, params=params, headers=headers)
+        except httpx.TransportError as error:
+            last_error = f"{type(error).__name__}: {error}"
+            if attempt + 1 < _HF_MAX_RETRIES:
+                time.sleep(min(1.0 * (attempt + 1), 4.0))
+            continue
+        if response.status_code in _HF_RETRYABLE_STATUS_CODES:
+            last_error = f"HTTP {response.status_code}: {response.text[:200]}"
+            if attempt + 1 < _HF_MAX_RETRIES:
+                time.sleep(min(1.0 * (attempt + 1), 4.0))
+            continue
+        return response
+    raise RuntimeError(f"{error_context} ({last_error})")
 
 
 def _build_hle_task(entry: HleTaskIdEntry, dataset_version: str, question: str, gold_answer: str) -> HleTask:
@@ -177,14 +227,10 @@ def _load_hle_from_jsonl(path: Path, id_manifest: HleIdManifest) -> dict[str, Hl
         if not raw_line.strip():
             continue
         try:
-            parsed = read_record(HleTask, raw_line, f"{path.name}:{line_number}")
-            if parsed.id_aa in entry_by_id:
-                matched[parsed.id_aa] = parsed
-            continue
-        except ValueError:
-            pass
-        row = normalize_json_object(orjson.loads(raw_line))
-        task_id = _first_nonempty_str(row, ("id_aa", "id"))
+            row = normalize_json_object(orjson.loads(raw_line))
+        except (orjson.JSONDecodeError, ValueError) as error:
+            raise ValueError(f"{path.name}:{line_number}: invalid JSON object ({error})") from error
+        task_id = _first_nonempty_id(row, ("id_aa", "id"))
         if task_id is None or task_id not in entry_by_id:
             continue
         question = _first_nonempty_str(row, ("user_prompt", "question"))
@@ -197,27 +243,27 @@ def _load_hle_from_jsonl(path: Path, id_manifest: HleIdManifest) -> dict[str, Hl
 
 def _load_omniscience_from_jsonl(path: Path, id_manifest: OmniscienceIdManifest) -> dict[str, OmniscienceTask]:
     entry_by_id = {entry.id_aa: entry for entry in id_manifest.tasks}
+    entry_by_hf_id = {entry.hf_question_id: entry for entry in id_manifest.tasks if entry.hf_question_id is not None}
     matched: dict[str, OmniscienceTask] = {}
     for line_number, raw_line in enumerate(path.read_bytes().splitlines(), start=1):
         if not raw_line.strip():
             continue
         try:
-            parsed = read_record(OmniscienceTask, raw_line, f"{path.name}:{line_number}")
-            if parsed.id_aa in entry_by_id:
-                matched[parsed.id_aa] = parsed
+            row = normalize_json_object(orjson.loads(raw_line))
+        except (orjson.JSONDecodeError, ValueError) as error:
+            raise ValueError(f"{path.name}:{line_number}: invalid JSON object ({error})") from error
+        raw_id = _first_nonempty_id(row, _OMNI_ID_KEYS)
+        if raw_id is None:
             continue
-        except ValueError:
-            pass
-        row = normalize_json_object(orjson.loads(raw_line))
-        task_id = _first_nonempty_str(row, ("id_aa", "question_id", "id"))
-        if task_id is None or task_id not in entry_by_id:
+        entry = entry_by_id.get(raw_id) or entry_by_hf_id.get(raw_id)
+        if entry is None:
             continue
         question = _first_nonempty_str(row, ("user_prompt", "question", "problem"))
         gold_answer = _first_nonempty_str(row, ("gold_answer", "answer"))
         if question is None or gold_answer is None:
             continue
-        matched[task_id] = _build_omniscience_task(
-            entry_by_id[task_id],
+        matched[entry.id_aa] = _build_omniscience_task(
+            entry,
             id_manifest.dataset_version,
             id_manifest.public_only,
             question,
@@ -257,13 +303,16 @@ def _fetch_hle_from_hf(id_manifest: HleIdManifest, options: DatasetResolutionOpt
                 "offset": offset,
                 "length": _HF_ROWS_PAGE_SIZE,
             }
-            try:
-                response = client.get(f"{base_url}/rows", params=params, headers=headers)
-            except httpx.TransportError as error:
-                raise RuntimeError(
-                    f"failed to fetch {id_manifest.source_repo} from Hugging Face ({error}); "
+            response = _get_with_retry(
+                client,
+                f"{base_url}/rows",
+                params=params,
+                headers=headers,
+                error_context=(
+                    f"failed to fetch {id_manifest.source_repo} from Hugging Face; "
                     "pass `--hle-jsonl <path>` or `--skip-unavailable-evals`"
-                ) from error
+                ),
+            )
             if response.status_code in {401, 403}:
                 raise _hle_auth_error(id_manifest.source_repo)
             if response.status_code != 200:
@@ -271,7 +320,12 @@ def _fetch_hle_from_hf(id_manifest: HleIdManifest, options: DatasetResolutionOpt
                     f"Hugging Face datasets-server returned HTTP {response.status_code} for "
                     f"{id_manifest.source_repo}: {response.text[:240]}"
                 )
-            payload = normalize_json_object(orjson.loads(response.content))
+            try:
+                payload = normalize_json_object(orjson.loads(response.content))
+            except (orjson.JSONDecodeError, ValueError) as error:
+                raise RuntimeError(
+                    f"malformed JSON from Hugging Face datasets-server for {id_manifest.source_repo}: {error}"
+                ) from error
             raw_rows = payload.get("rows")
             if not isinstance(raw_rows, list) or not raw_rows:
                 break
@@ -280,7 +334,7 @@ def _fetch_hle_from_hf(id_manifest: HleIdManifest, options: DatasetResolutionOpt
                     continue
                 inner = wrapped.get("row")
                 row = inner if isinstance(inner, dict) else wrapped
-                task_id = _first_nonempty_str(row, ("id", "id_aa"))
+                task_id = _first_nonempty_id(row, ("id", "id_aa"))
                 if task_id is None or task_id not in entry_by_id or task_id in matched:
                     continue
                 question = _first_nonempty_str(row, ("question", "user_prompt"))
@@ -315,16 +369,22 @@ def _omniscience_unavailable_error(repo: str, version: str, found: int, expected
 
 def _list_hf_repo_data_files(client: httpx.Client, hub_url: str, repo: str, headers: dict[str, str]) -> list[str]:
     tree_url = f"{hub_url}/api/datasets/{repo}/tree/main"
-    try:
-        response = client.get(tree_url, headers=headers)
-    except httpx.TransportError as error:
-        raise RuntimeError(
-            f"failed to reach Hugging Face repo `{repo}` ({error}); "
+    response = _get_with_retry(
+        client,
+        tree_url,
+        params={"recursive": "true"},
+        headers=headers,
+        error_context=(
+            f"failed to reach Hugging Face repo `{repo}`; "
             "pass `--omniscience-jsonl <path>` or `--skip-unavailable-evals`"
-        ) from error
+        ),
+    )
     if response.status_code != 200:
         raise RuntimeError(f"Hugging Face returned HTTP {response.status_code} listing `{repo}`: {response.text[:240]}")
-    decoded = normalize_json(orjson.loads(response.content))
+    try:
+        decoded = normalize_json(orjson.loads(response.content))
+    except (orjson.JSONDecodeError, ValueError) as error:
+        raise RuntimeError(f"malformed JSON listing Hugging Face repo `{repo}`: {error}") from error
     if not isinstance(decoded, list):
         return []
     candidates: list[str] = []
@@ -359,11 +419,14 @@ def _parse_omniscience_file_bytes(
         return entry_by_id.get(raw_id) or entry_by_hf_id.get(raw_id)
 
     if filename.lower().endswith(".jsonl"):
-        for raw_line in content.splitlines():
+        for line_number, raw_line in enumerate(content.splitlines(), start=1):
             if not raw_line.strip():
                 continue
-            row = normalize_json_object(orjson.loads(raw_line))
-            entry = _resolve_entry(_first_nonempty_str(row, ("id_aa", "question_id", "id")))
+            try:
+                row = normalize_json_object(orjson.loads(raw_line))
+            except (orjson.JSONDecodeError, ValueError) as error:
+                raise RuntimeError(f"malformed JSON in {filename}:{line_number}: {error}") from error
+            entry = _resolve_entry(_first_nonempty_id(row, _OMNI_ID_KEYS))
             if entry is None or entry.id_aa in matched:
                 continue
             question = _first_nonempty_str(row, ("user_prompt", "question", "problem"))
@@ -379,9 +442,20 @@ def _parse_omniscience_file_bytes(
             )
         return
 
-    reader = csv.DictReader(io.StringIO(content.decode("utf-8-sig")))
-    for csv_row in reader:
-        raw_id = (csv_row.get("id_aa") or csv_row.get("question_id") or csv_row.get("id") or "").strip()
+    try:
+        reader = csv.DictReader(io.StringIO(content.decode("utf-8-sig")))
+        rows = list(reader)
+    except (UnicodeDecodeError, csv.Error) as error:
+        raise RuntimeError(f"malformed CSV in {filename}: {error}") from error
+    for csv_row in rows:
+        raw_id = (
+            csv_row.get("id_aa")
+            or csv_row.get("question_id")
+            or csv_row.get("hf_question_id")
+            or csv_row.get("hf_id")
+            or csv_row.get("id")
+            or ""
+        ).strip()
         entry = _resolve_entry(raw_id)
         if entry is None or entry.id_aa in matched:
             continue
@@ -417,15 +491,20 @@ def _fetch_omniscience_from_hf(
             if len(matched) >= len(id_manifest.tasks):
                 break
             file_url = f"{hub_url}/datasets/{repo}/resolve/main/{filename}"
-            try:
-                response = client.get(file_url, headers=headers)
-            except httpx.TransportError as error:
-                raise RuntimeError(
-                    f"failed to download {filename} from `{repo}` ({error}); "
+            response = _get_with_retry(
+                client,
+                file_url,
+                headers=headers,
+                error_context=(
+                    f"failed to download {filename} from `{repo}`; "
                     "pass `--omniscience-jsonl <path>` or `--skip-unavailable-evals`"
-                ) from error
+                ),
+            )
             if response.status_code != 200:
-                continue
+                raise RuntimeError(
+                    f"Hugging Face returned HTTP {response.status_code} downloading `{filename}` from `{repo}`: "
+                    f"{response.text[:240]}"
+                )
             _parse_omniscience_file_bytes(filename, response.content, id_manifest, matched)
 
     return matched
@@ -467,9 +546,16 @@ def resolve_hle_tasks(
         if len(matched) == len(id_manifest.tasks):
             return _ordered_hle_tasks(id_manifest, matched)
 
-    cache_path = resolve_cache_dir(opts.cache_dir) / HLE_CACHE_FILENAME
+    cache_path = resolve_cache_dir(opts.cache_dir) / _cache_filename(
+        "hle_60",
+        id_manifest.dataset_version,
+        id_manifest.source_repo,
+    )
     if cache_path.is_file():
-        matched = _load_hle_from_jsonl(cache_path, id_manifest)
+        try:
+            matched = _load_hle_from_jsonl(cache_path, id_manifest)
+        except (OSError, ValueError, orjson.JSONDecodeError):
+            matched = {}
         if len(matched) == len(id_manifest.tasks):
             return _ordered_hle_tasks(id_manifest, matched)
 
@@ -502,15 +588,22 @@ def resolve_omniscience_tasks(
         if len(matched) == len(id_manifest.tasks):
             return _ordered_omniscience_tasks(id_manifest, matched)
 
-    cache_path = resolve_cache_dir(opts.cache_dir) / OMNISCIENCE_CACHE_FILENAME
+    repo = opts.omniscience_repo or id_manifest.source_repo
+    cache_path = resolve_cache_dir(opts.cache_dir) / _cache_filename(
+        "omniscience_public_150",
+        id_manifest.dataset_version,
+        repo,
+    )
     if cache_path.is_file():
-        matched = _load_omniscience_from_jsonl(cache_path, id_manifest)
+        try:
+            matched = _load_omniscience_from_jsonl(cache_path, id_manifest)
+        except (OSError, ValueError, orjson.JSONDecodeError):
+            matched = {}
         if len(matched) == len(id_manifest.tasks):
             return _ordered_omniscience_tasks(id_manifest, matched)
 
     fetched = _fetch_omniscience_from_hf(id_manifest, opts)
     if len(fetched) < len(id_manifest.tasks):
-        repo = opts.omniscience_repo or id_manifest.source_repo
         raise _omniscience_unavailable_error(
             repo,
             id_manifest.dataset_version,

@@ -12,7 +12,6 @@ from agentperf_local.common.json_types import JsonObject, JsonValue
 ACCURACY_SCHEMA_VERSION = "1.0.0"
 
 type BatteryProfile = Literal["standard", "small"]
-type ManifestProfileKey = Literal["standard_local", "small_local"]
 type EvalName = Literal["hle", "ifbench", "omniscience_public", "bfcl_single_turn", "terminalbench_v2_1"]
 type EvalDistribution = Literal["bundled", "huggingface", "harbor"]
 type GateStatus = Literal["GREEN", "YELLOW", "RED", "PENDING"]
@@ -20,7 +19,6 @@ type AttemptStatus = Literal["completed", "error", "truncated"]
 type OmniscienceGradeLetter = Literal["A", "B", "C", "D"]
 type OmniscienceGradeLabel = Literal["correct", "incorrect", "partial", "not_attempted"]
 type HleAnswerType = Literal["exactMatch", "multipleChoice"]
-type Stage0Workload = Literal["coding_mid", "coding_long", "coding", "reasoning"]
 type VerbosityBaselineSource = Literal["native_reference", "mixed", "cross_model_median"]
 
 BATTERY_PROFILES: tuple[BatteryProfile, ...] = ("standard", "small")
@@ -443,9 +441,6 @@ class BfclTask(BaseModel, frozen=True):
     cross_model_median_tokens: float
 
 
-type BatteryTask = HleTask | IfbenchTask | OmniscienceTask | BfclTask
-
-
 class ScheduledAttempt(BaseModel, frozen=True):
     """Bind one battery task to one repeat index for Stage 1 execution."""
 
@@ -778,6 +773,7 @@ class OmniscienceSummary(BaseModel, frozen=True):
     se_pp: float | None = None
     z_vs_zero: float | None = None
     z_vs_margin: float | None = None
+    chat_template_diagnostic: bool = False
     status: GateStatus
     reasons: tuple[str, ...]
 

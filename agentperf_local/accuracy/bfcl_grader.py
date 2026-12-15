@@ -174,6 +174,52 @@ def _parse_recorded_call(call: RecordedToolCall) -> tuple[str, JsonObject | None
     return name, cleaned, None
 
 
+def _check_schema_type(actual: JsonValue, prop_schema: JsonObject, label: str) -> tuple[bool, str | None]:
+    raw_type = prop_schema.get("type")
+    if not isinstance(raw_type, str) or raw_type in {"any", "Any"}:
+        return True, None
+    mapped = GORILLA_TO_OPENAPI.get(raw_type, raw_type)
+    if mapped == "integer":
+        if isinstance(actual, bool) or not isinstance(actual, int):
+            return False, f"type error for {label}: expected integer, got {type(actual).__name__} ({actual!r})"
+        return True, None
+    if mapped == "number":
+        if not _is_number(actual):
+            return False, f"type error for {label}: expected number, got {type(actual).__name__} ({actual!r})"
+        return True, None
+    if mapped == "boolean":
+        if not isinstance(actual, bool):
+            return False, f"type error for {label}: expected boolean, got {type(actual).__name__} ({actual!r})"
+        return True, None
+    if mapped == "string":
+        if not isinstance(actual, str):
+            return False, f"type error for {label}: expected string, got {type(actual).__name__} ({actual!r})"
+        return True, None
+    if mapped == "array":
+        if not isinstance(actual, list):
+            return False, f"type error for {label}: expected array, got {type(actual).__name__} ({actual!r})"
+        raw_items = prop_schema.get("items")
+        if isinstance(raw_items, dict):
+            for idx, elem in enumerate(actual):
+                ok, err = _check_schema_type(elem, raw_items, f"{label}[{idx}]")
+                if not ok:
+                    return False, err
+        return True, None
+    if mapped == "object":
+        if not isinstance(actual, dict):
+            return False, f"type error for {label}: expected object, got {type(actual).__name__} ({actual!r})"
+        raw_props = prop_schema.get("properties")
+        if isinstance(raw_props, dict):
+            for key, val in actual.items():
+                sub_schema = raw_props.get(key)
+                if isinstance(sub_schema, dict):
+                    ok, err = _check_schema_type(val, sub_schema, f"{label}.{key}")
+                    if not ok:
+                        return False, err
+        return True, None
+    return True, None
+
+
 def _check_single_call(
     actual_name: str,
     actual_params: JsonObject,
@@ -211,6 +257,11 @@ def _check_single_call(
             return False, "unexpected_param", f"unexpected parameter {param!r} for {expected_name!r}"
         if schema_properties and param not in schema_properties:
             return False, "unexpected_param", f"parameter {param!r} not in schema for {expected_name!r}"
+        prop_schema = schema_properties.get(param)
+        if isinstance(prop_schema, dict):
+            type_ok, type_err = _check_schema_type(actual_value, prop_schema, f"{expected_name}.{param}")
+            if not type_ok:
+                return False, "type_error", type_err
         expected_candidates = raw_expected_params[param]
         if not isinstance(expected_candidates, list):
             return False, "invalid_ground_truth", f"ground truth for {param!r} is not a candidate list"

@@ -5,8 +5,9 @@ from __future__ import annotations
 import gzip
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass, field
 from pathlib import Path
+
+from pydantic import BaseModel, Field
 
 from agentperf_local.accuracy.bfcl_grader import bfcl_functions_to_openai_tools
 from agentperf_local.accuracy.datasets import (
@@ -23,7 +24,6 @@ from agentperf_local.accuracy.models import (
     HleIdManifest,
     HleTask,
     IfbenchTask,
-    ManifestProfileKey,
     OmniscienceIdManifest,
     OmniscienceTask,
     ProfileEvalSpec,
@@ -43,8 +43,7 @@ BUNDLED_BATTERY_DIR = PACKAGE_DATA_ROOT / "accuracy_battery"
 MANIFEST_FILENAME = "manifest.json"
 
 
-@dataclass(frozen=True, slots=True)
-class LoadedStage1Bank:
+class LoadedStage1Bank(BaseModel, frozen=True):
     """Hold parsed Stage 1 task banks and scheduled attempts for one profile."""
 
     bundle_dir: Path
@@ -58,7 +57,7 @@ class LoadedStage1Bank:
     attempts: tuple[ScheduledAttempt, ...]
     terminalbench_tasks: tuple[TerminalBenchTaskIdEntry, ...] = ()
     terminalbench_manifest: TerminalBenchIdManifest | None = None
-    skipped_evals: dict[EvalName, str] = field(default_factory=dict)
+    skipped_evals: dict[EvalName, str] = Field(default_factory=dict)
 
     def hle_by_id(self) -> dict[str, HleTask]:
         return {task.id_aa: task for task in self.hle_tasks}
@@ -72,9 +71,6 @@ class LoadedStage1Bank:
     def bfcl_by_id(self) -> dict[str, BfclTask]:
         return {task.id_aa: task for task in self.bfcl_tasks}
 
-    def terminalbench_by_id(self) -> dict[str, TerminalBenchTaskIdEntry]:
-        return {task.id_aa: task for task in self.terminalbench_tasks}
-
 
 def resolve_bundle_dir(bundle_dir: Path | None = None) -> Path:
     """Return the requested bundle directory, or the bundled package copy."""
@@ -84,9 +80,8 @@ def resolve_bundle_dir(bundle_dir: Path | None = None) -> Path:
     return resolved
 
 
-def profile_to_manifest_key(profile: BatteryProfile) -> ManifestProfileKey:
-    """Map CLI profile names to their manifest JSON keys."""
-    return "standard_local" if profile == "standard" else "small_local"
+def _normalize_model_key(value: str) -> str:
+    return value.strip().lower().replace(".", "-")
 
 
 def _resolve_relative_path(bundle_dir: Path, relative_path: str) -> Path:
@@ -141,8 +136,14 @@ def load_manifest(bundle_dir: Path | None = None, *, verify_checksums: bool = Tr
 
 def find_stage0_reference_entry(manifest: BatteryManifest, model_id: str) -> Stage0ReferenceEntry:
     """Return the manifest entry for one bundled Stage 0 reference model."""
+    target = _normalize_model_key(model_id)
     for entry in manifest.stage0_references:
-        if entry.model_id == model_id or entry.reference_host_slug == model_id:
+        if (
+            entry.model_id == model_id
+            or entry.reference_host_slug == model_id
+            or _normalize_model_key(entry.model_id) == target
+            or _normalize_model_key(entry.reference_host_slug) == target
+        ):
             return entry
     available = ", ".join(entry.model_id for entry in manifest.stage0_references)
     raise ValueError(f"unknown Stage 0 reference model {model_id!r}; available: {available}")
@@ -150,8 +151,14 @@ def find_stage0_reference_entry(manifest: BatteryManifest, model_id: str) -> Sta
 
 def find_stage1_reference_entry(manifest: BatteryManifest, model_id: str) -> Stage1ReferenceEntry:
     """Return the manifest entry for one bundled Stage 1 reference model."""
+    target = _normalize_model_key(model_id)
     for entry in manifest.stage1_references:
-        if entry.model_id == model_id or entry.reference_label == model_id:
+        if (
+            entry.model_id == model_id
+            or entry.reference_label == model_id
+            or _normalize_model_key(entry.model_id) == target
+            or _normalize_model_key(entry.reference_label) == target
+        ):
             return entry
     available = ", ".join(entry.model_id for entry in manifest.stage1_references) or "none"
     raise ValueError(f"unknown Stage 1 reference model {model_id!r}; available: {available}")
@@ -162,11 +169,12 @@ def load_stage0_reference(
     bundle_dir: Path | None = None,
     *,
     verify_checksums: bool = True,
+    manifest: BatteryManifest | None = None,
 ) -> Stage0ReferenceBundle:
     """Load and verify one compressed Stage 0 KL reference bundle."""
     root = resolve_bundle_dir(bundle_dir)
-    manifest = load_manifest(root, verify_checksums=False)
-    entry = find_stage0_reference_entry(manifest, model_id)
+    resolved_manifest = manifest if manifest is not None else load_manifest(root, verify_checksums=False)
+    entry = find_stage0_reference_entry(resolved_manifest, model_id)
     if verify_checksums:
         _verify_file_sha256(root, entry.file, entry.sha256)
     ref_path = _resolve_relative_path(root, entry.file)
@@ -187,11 +195,12 @@ def load_stage1_reference(
     bundle_dir: Path | None = None,
     *,
     verify_checksums: bool = True,
+    manifest: BatteryManifest | None = None,
 ) -> Stage1ReferenceBundle:
     """Load and verify one bundled Stage 1 native BF16 per-task reference file."""
     root = resolve_bundle_dir(bundle_dir)
-    manifest = load_manifest(root, verify_checksums=False)
-    entry = find_stage1_reference_entry(manifest, model_id)
+    resolved_manifest = manifest if manifest is not None else load_manifest(root, verify_checksums=False)
+    entry = find_stage1_reference_entry(resolved_manifest, model_id)
     if verify_checksums:
         _verify_file_sha256(root, entry.file, entry.sha256)
     ref_path = _resolve_relative_path(root, entry.file)
@@ -292,6 +301,11 @@ def load_stage1_bank(
     digests = verify_bundle_checksums(root, manifest) if verify_checksums else {}
     profile_spec = manifest.profiles.for_profile(profile)
     selected_evals = frozenset(_resolve_selected_evals(evals))
+    if evals is not None:
+        unsupported = [name for name in evals if profile_spec.eval_spec(name) is None]
+        if unsupported:
+            names = ", ".join(unsupported)
+            raise ValueError(f"profile {profile!r} does not include eval(s): {names}")
     skipped_evals: dict[EvalName, str] = {}
 
     ifbench_tasks: tuple[IfbenchTask, ...] = ()

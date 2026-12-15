@@ -167,7 +167,44 @@ stop on its own and reports end-to-end latency as a normalized estimate. That
 result is not directly comparable with `exact` runs.
 
 To send an API key, put it in an environment variable and pass the variable's
-name with `--api-key-env`. No flag takes a literal key.
+name with `--api-key-env` (or `--judge-api-key-env` for optional local LLM
+judging). No flag takes a literal key.
+
+## Deployment accuracy battery
+
+`agentperf-local accuracy` checks whether a local or quantized deployment
+preserves accuracy relative to a bundled native BF16 reference:
+
+- **Stage 0 (`accuracy stage0`):** step-mode top-20 KL divergence probe across
+  96 coding-trajectory positions with native repeat-floor subtraction and
+  Option A candidate self-repeat noise checking.
+- **Stage 1 (`accuracy stage1`):** public evaluation slices with durable JSONL
+  checkpointing and resume. The `standard` profile runs 303 tasks / 423 attempts
+  across HLE, IFBench, Public Omniscience, single-turn BFCL, and 8 frozen
+  Terminal-Bench 2.1 coding tasks via Harbor and Docker. The `small` profile
+  runs 190 HTTP-only attempts with no Docker requirement.
+- **Combined (`accuracy run`) & offline re-scoring (`accuracy score`):** run
+  Stage 0 and Stage 1 together, score deterministically locally (IFBench, BFCL,
+  Terminal-Bench 2.1, verbosity, run validity), and optionally run an
+  OpenAI-compatible LLM judge for HLE and Public Omniscience via
+  `--judge-base-url`, `--judge-model`, and `--judge-api-key-env`.
+
+```console
+uv run agentperf-local accuracy list-refs --verify
+uv run agentperf-local accuracy run \
+  --base-url http://127.0.0.1:8000/v1 \
+  --model served-model \
+  --reference-model qwen3.8-27b \
+  --profile small \
+  --output-dir results/accuracy-check
+```
+
+HLE (`cais/hle`, gated on Hugging Face) and Public Omniscience are fetched at
+runtime and cached under `~/.cache/agentperf-local/accuracy_battery`. Pass
+`--hf-token-env`, local overrides (`--hle-jsonl`, `--omniscience-jsonl`), or
+`--skip-unavailable-evals` to run without remote fetches. For Terminal-Bench
+2.1 on ARM64 hosts, pass `--terminalbench-force-build` or supply native images
+via `--terminalbench-path`.
 
 ## Real tool calling
 
@@ -237,6 +274,7 @@ details on what is sent to Artificial Analysis.
 | `prepare-submission` | Build a submission file without uploading it. |
 | `submit` | Send a prepared submission to Artificial Analysis. |
 | `submission-status` | Read a submission's status. |
+| `accuracy` | Run the deployment accuracy battery (`list-refs`, `stage0`, `stage1`, `run`, `score`). |
 
 Run `uv run agentperf-local <command> --help` for every option.
 `python -m agentperf_local` is the same program.

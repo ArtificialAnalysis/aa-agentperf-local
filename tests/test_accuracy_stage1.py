@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import json
+import math
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -35,13 +37,25 @@ from agentperf_local.accuracy.datasets import (
     resolve_hle_tasks,
     resolve_omniscience_tasks,
 )
+from agentperf_local.accuracy.judge import (
+    HLE_GRADES_FILENAME,
+    JudgeConfig,
+    judge_stage1_responses,
+    parse_hle_judge_response,
+    parse_omniscience_grade_letter,
+)
 from agentperf_local.accuracy.models import (
     AccuracyReport,
     AccuracySubmissionBundle,
     HleJudgeGrade,
+    HleTask,
+    NativeRepeatFloor,
     OmniscienceGradeLabel,
     OmniscienceGradeLetter,
     OmniscienceJudgeGrade,
+    Stage0Cost,
+    Stage0Report,
+    Stage0SelfRepeatSummary,
     Stage1AttemptRecord,
     Stage1GradeCounts,
     Stage1ReferenceBundle,
@@ -484,11 +498,13 @@ def _mock_openai_server(
 
 def test_accuracy_run_stage0_stage1_submission_and_local_judge(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     hle_path = _write_local_hle_jsonl(tmp_path / "hle.jsonl")
     omni_path = _write_local_omniscience_jsonl(tmp_path / "omni.jsonl")
     out_dir = tmp_path / "full-run"
+    monkeypatch.setenv("TEST_JUDGE_API_KEY", "judge-secret-key")
 
     with _mock_openai_server(reference_model="qwen3.8-27b", max_docs=1) as (base_url, state):
         status = main(
@@ -562,8 +578,8 @@ def test_accuracy_run_stage0_stage1_submission_and_local_judge(
                 base_url,
                 "--judge-model",
                 "mock-judge",
-                "--judge-api-key",
-                "judge-secret-key",
+                "--judge-api-key-env",
+                "TEST_JUDGE_API_KEY",
             ]
         )
         assert score_status == 0
@@ -707,7 +723,7 @@ def test_asymmetric_verbosity_gating(multiplier: float, expected_status: str) ->
     assert summary.status == expected_status
 
 
-def test_verbosity_prefers_native_reference_baseline_and_reports_mixed() -> None:
+def test_verbosity_prefers_native_reference_only_when_ref_supplied() -> None:
     gating = load_manifest(verify_checksums=False).gating
     ref_full = load_stage1_reference("qwen3.8-27b")
     ref_partial = load_stage1_reference("qwen4-35b-a3b")
@@ -727,14 +743,15 @@ def test_verbosity_prefers_native_reference_baseline_and_reports_mixed() -> None
     assert native_summary.status == "GREEN"
     assert native_summary.geometric_mean_ratio == pytest.approx(1.0, abs=0.02)
 
-    # Partial reference (qwen4-35b-a3b covers 24/60 IFBench tasks) produces "mixed" when unmatched items are present.
+    # Partial reference (qwen4-35b-a3b covers 24/60 IFBench tasks) pairs ONLY native-ref tasks (never mixes medians).
     bank = load_stage1_bank("standard", evals=("ifbench",))
     all_ifbench_records = [
         _synthetic_record(idx, id_aa=task.id_aa, output_tokens=500, median_tokens=500.0)
         for idx, task in enumerate(bank.ifbench_tasks)
     ]
-    mixed_summary = evaluate_verbosity(all_ifbench_records, gating, stage1_ref=ref_partial)
-    assert mixed_summary.baseline_source == "mixed"
+    partial_summary = evaluate_verbosity(all_ifbench_records, gating, stage1_ref=ref_partial)
+    assert partial_summary.baseline_source == "native_reference"
+    assert partial_summary.paired_items == len(ref_partial.evals.ifbench.tasks)
 
 
 @pytest.mark.parametrize(
@@ -793,7 +810,7 @@ def _synthetic_stage1_ref(n_hle: int, n_omni: int, *, ref_hle_pass: float = 0.8)
     ("cand_passes", "expected_status"),
     [
         (48, "GREEN"),
-        (42, "YELLOW"),
+        (40, "YELLOW"),
         (36, "RED"),
     ],
 )
@@ -1025,3 +1042,464 @@ def test_score_empty_directory_reports_pending_not_green(
     assert payload["report"]["overall_status"] == "PENDING"
     assert report.overall_status == "PENDING"
     assert any("no Stage 0 or Stage 1 results" in reason for reason in report.reasons)
+
+
+def test_score_nonexistent_directory_fails(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    missing_dir = tmp_path / "does-not-exist"
+    status = main(["accuracy", "score", str(missing_dir)])
+    assert status != 0
+    assert "not found" in capsys.readouterr().err
+
+
+def test_omniscience_equal_weighting_paired_se_and_chat_template_diagnostic() -> None:
+    # Unequal n_attempts across tasks (100 attempts vs 1 attempt): raw pooling would skew ref hall to ~1%,
+    # while equal task weighting yields 50% (matching the candidate with 0 pp phantom delta).
+    omni_tasks: dict[str, Stage1RefTask] = {}
+    for idx in range(20):
+        counts = Stage1GradeCounts(A=0, B=0, C=0, D=100) if idx < 10 else Stage1GradeCounts(A=0, B=1, C=0, D=0)
+        omni_tasks[f"omni_{idx}"] = Stage1RefTask(
+            n_attempts=counts.A + counts.B + counts.C + counts.D,
+            pass_rate=0.0,
+            median_output_tokens=500.0,
+            grade_counts=counts,
+        )
+    ref = Stage1ReferenceBundle(
+        schema_version="1.0.0",
+        model_id="unequal-ref",
+        reference_label="unequal-ref-native-bf16",
+        evals=Stage1RefEvals(
+            hle=Stage1RefEval(coverage=0, total_tasks=60, tasks={}),
+            ifbench=Stage1RefEval(coverage=0, total_tasks=60, tasks={}),
+            omniscience_public=Stage1RefEval(coverage=20, total_tasks=20, tasks=omni_tasks),
+            bfcl_single_turn=Stage1RefEval(coverage=0, total_tasks=25, tasks={}),
+        ),
+    )
+    bank = load_stage1_bank("small", evals=("ifbench",))
+    responses = [
+        Stage1AttemptRecord(
+            attempt_id=f"omniscience_public:omni_{idx}:r0",
+            eval_name="omniscience_public",
+            id_aa=f"omni_{idx}",
+            repeat_index=0,
+            rank=idx,
+            status="completed",
+            response_text="answer",
+            output_tokens=500,
+            finish_reason="stop",
+            latency_seconds=0.1,
+            cross_model_median_tokens=500.0,
+            created_utc="2026-12-12T00:00:00+00:00",
+        )
+        for idx in range(20)
+    ]
+    matching_grades = [
+        OmniscienceJudgeGrade(
+            attempt_id=f"omniscience_public:omni_{idx}:r0",
+            id_aa=f"omni_{idx}",
+            repeat_index=0,
+            grade_letter="D" if idx < 10 else "B",
+            grade_label="not_attempted" if idx < 10 else "incorrect",
+            score=0.0 if idx < 10 else -100.0,
+            raw_response="D" if idx < 10 else "B",
+            judge_model="mock-judge",
+        )
+        for idx in range(20)
+    ]
+    report, _ = score_accuracy_run(
+        bank=bank,
+        candidate_model="cand",
+        responses=responses,
+        stage1_ref=ref,
+        omniscience_grades=matching_grades,
+    )
+    assert report.omniscience.reference_hallucination_rate == pytest.approx(0.5)
+    assert report.omniscience.delta_hall_pp == pytest.approx(0.0)
+    assert report.omniscience.se_pp == pytest.approx(0.0)
+    assert report.omniscience.status == "GREEN"
+    assert report.omniscience.chat_template_diagnostic is False
+
+    # All-abstain candidate (-50 pp vs 50% ref) triggers chat_template_diagnostic while keeping GREEN.
+    abstain_grades = [
+        OmniscienceJudgeGrade(
+            attempt_id=f"omniscience_public:omni_{idx}:r0",
+            id_aa=f"omni_{idx}",
+            repeat_index=0,
+            grade_letter="D",
+            grade_label="not_attempted",
+            score=0.0,
+            raw_response="D",
+            judge_model="mock-judge",
+        )
+        for idx in range(20)
+    ]
+    diag_report, _ = score_accuracy_run(
+        bank=bank,
+        candidate_model="cand",
+        responses=responses,
+        stage1_ref=ref,
+        omniscience_grades=abstain_grades,
+    )
+    assert diag_report.omniscience.status == "GREEN"
+    assert diag_report.omniscience.chat_template_diagnostic is True
+    assert diag_report.omniscience.delta_hall_pp == pytest.approx(-50.0)
+    assert any("diagnostic" in reason for reason in diag_report.omniscience.reasons)
+
+
+def test_unfinished_attempts_count_as_failures_on_hle_ifbench_bfcl() -> None:
+    bank = load_stage1_bank("small", evals=("ifbench", "bfcl_single_turn"))
+    if_task = bank.ifbench_tasks[0]
+    bfcl_task = bank.bfcl_tasks[0]
+    responses = [
+        Stage1AttemptRecord(
+            attempt_id=f"ifbench:{if_task.id_aa}:r0",
+            eval_name="ifbench",
+            id_aa=if_task.id_aa,
+            repeat_index=0,
+            rank=0,
+            status="truncated",
+            response_text="cut off",
+            output_tokens=16000,
+            finish_reason="length",
+            latency_seconds=1.0,
+            cross_model_median_tokens=if_task.cross_model_median_tokens,
+            created_utc="2026-12-12T00:00:00+00:00",
+        ),
+        Stage1AttemptRecord(
+            attempt_id=f"bfcl_single_turn:{bfcl_task.id_aa}:r0",
+            eval_name="bfcl_single_turn",
+            id_aa=bfcl_task.id_aa,
+            repeat_index=0,
+            rank=0,
+            status="error",
+            response_text="",
+            output_tokens=0,
+            finish_reason=None,
+            latency_seconds=0.1,
+            error_message="timeout",
+            cross_model_median_tokens=bfcl_task.cross_model_median_tokens,
+            created_utc="2026-12-12T00:00:00+00:00",
+        ),
+        Stage1AttemptRecord(
+            attempt_id="hle:hle_0:r0",
+            eval_name="hle",
+            id_aa="hle_0",
+            repeat_index=0,
+            rank=0,
+            status="truncated",
+            response_text="cut off",
+            output_tokens=16000,
+            finish_reason="length",
+            latency_seconds=1.0,
+            cross_model_median_tokens=1000.0,
+            created_utc="2026-12-12T00:00:00+00:00",
+        ),
+        Stage1AttemptRecord(
+            attempt_id="hle:hle_1:r0",
+            eval_name="hle",
+            id_aa="hle_1",
+            repeat_index=0,
+            rank=1,
+            status="completed",
+            response_text="Exact Answer: 42",
+            output_tokens=1000,
+            finish_reason="stop",
+            latency_seconds=0.2,
+            cross_model_median_tokens=1000.0,
+            created_utc="2026-12-12T00:00:00+00:00",
+        ),
+    ]
+    report, submission = score_accuracy_run(bank=bank, candidate_model="cand", responses=responses)
+    assert report.ifbench.graded_attempts == 1
+    assert report.ifbench.fail_count == 1
+    assert submission.ifbench_grades[0].follow_all_instructions is False
+    assert report.bfcl.graded_attempts == 1
+    assert report.bfcl.fail_count == 1
+    assert submission.bfcl_grades[0].passed is False
+    assert report.hle.graded_attempts == 1
+    assert report.hle.fail_count == 1
+    assert report.hle.pass_rate == 0.0
+    assert report.pending_server_judging is True
+
+
+def test_reasoning_empirical_paired_se_and_zero_se_negative_delta_red() -> None:
+    bank = load_stage1_bank("small", evals=("ifbench",))
+    # Every task has identical -1.0 difference (ref=1.0, cand=0.0) -> empirical SE=0, fallback SE=0 -> RED.
+    ref = _synthetic_stage1_ref(n_hle=4, n_omni=0, ref_hle_pass=1.0)
+    responses = [
+        Stage1AttemptRecord(
+            attempt_id=f"hle:hle_{idx}:r0",
+            eval_name="hle",
+            id_aa=f"hle_{idx}",
+            repeat_index=0,
+            rank=idx,
+            status="completed",
+            response_text="wrong",
+            output_tokens=1000,
+            finish_reason="stop",
+            latency_seconds=0.1,
+            cross_model_median_tokens=1000.0,
+            created_utc="2026-12-12T00:00:00+00:00",
+        )
+        for idx in range(4)
+    ]
+    grades = [
+        HleJudgeGrade(
+            attempt_id=f"hle:hle_{idx}:r0",
+            id_aa=f"hle_{idx}",
+            repeat_index=0,
+            extracted_final_answer="0",
+            reasoning="wrong",
+            correct="no",
+            confidence=90,
+            score=0.0,
+            judge_model="mock-judge",
+        )
+        for idx in range(4)
+    ]
+    # All candidate=0 and ref=1 with n_ref=10 gives nonzero pooled fallback SE (p_pool=10/11); verify pure 0-SE too:
+    zero_se_ref = Stage1ReferenceBundle(
+        schema_version="1.0.0",
+        model_id="zero-se-ref",
+        reference_label="zero-se-ref",
+        evals=Stage1RefEvals(
+            hle=Stage1RefEval(
+                coverage=1,
+                total_tasks=1,
+                tasks={"hle_0": Stage1RefTask(n_attempts=1, pass_rate=1.0, median_output_tokens=1000.0)},
+            ),
+            ifbench=Stage1RefEval(coverage=0, total_tasks=60, tasks={}),
+            omniscience_public=Stage1RefEval(coverage=0, total_tasks=150, tasks={}),
+            bfcl_single_turn=Stage1RefEval(coverage=0, total_tasks=25, tasks={}),
+        ),
+    )
+    report_4, _ = score_accuracy_run(
+        bank=bank, candidate_model="cand", responses=responses, stage1_ref=ref, hle_grades=grades
+    )
+    assert report_4.reasoning is not None
+    assert report_4.reasoning.status == "RED"
+    assert report_4.reasoning.delta_pp == pytest.approx(-100.0)
+
+    # Single-task negative delta with n_cand=1, n_ref=1: verify Bessel-corrected fallback SE is nonzero and fires RED.
+    report_1, _ = score_accuracy_run(
+        bank=bank,
+        candidate_model="cand",
+        responses=responses[:1],
+        stage1_ref=zero_se_ref,
+        hle_grades=grades[:1],
+    )
+    assert report_1.reasoning is not None
+    assert report_1.reasoning.delta_pp == pytest.approx(-100.0)
+    assert report_1.reasoning.se_pp == pytest.approx(100.0)
+
+
+def test_verbosity_students_t_ci_n1_guard_and_truncated_tokens_included() -> None:
+    gating = load_manifest(verify_checksums=False).gating
+
+    # n=1 never fires RED/YELLOW even at 10x token ratio.
+    one = [_synthetic_record(0, output_tokens=10000, median_tokens=1000.0)]
+    summary_one = evaluate_verbosity(one, gating)
+    assert summary_one.paired_items == 1
+    assert summary_one.ci95_low is None
+    assert summary_one.ci95_high is None
+    assert summary_one.status == "PENDING"
+
+    # n=2 uses Student's t_{0.975, 1} = 12.706 (not z=1.96), and includes truncated attempts with output_tokens > 0.
+    two = [
+        _synthetic_record(0, output_tokens=1500, median_tokens=1000.0, status="completed"),
+        _synthetic_record(1, output_tokens=2500, median_tokens=1000.0, status="truncated"),
+    ]
+    summary_two = evaluate_verbosity(two, gating)
+    assert summary_two.paired_items == 2
+    assert summary_two.ci95_low is not None and summary_two.ci95_high is not None
+    # With t=12.706 on df=1, CI is dramatically wider than z=1.96 would produce.
+    logs = [math.log(1.5), math.log(2.5)]
+    mean_log = sum(logs) / 2.0
+    se = abs(logs[1] - logs[0]) / 2.0
+    assert summary_two.ci95_low == pytest.approx(math.exp(mean_log - 12.706204736432095 * se), rel=1e-4)
+    assert summary_two.ci95_high == pytest.approx(math.exp(mean_log + 12.706204736432095 * se), rel=1e-4)
+
+
+def test_option_a_stage0_noise_yellow_cleared_by_passing_stage1() -> None:
+    bank = load_stage1_bank("small", evals=("ifbench",))
+    if_task_0 = bank.ifbench_tasks[0]
+    if_task_1 = bank.ifbench_tasks[1]
+    # Build two passing IFBench records (count:word_count_range or simple pass via repeat_simple).
+    repeat_task = next(t for t in bank.ifbench_tasks if t.instruction_id_list == ("repeat:repeat_simple",))
+    responses = [
+        Stage1AttemptRecord(
+            attempt_id=f"ifbench:{repeat_task.id_aa}:r0",
+            eval_name="ifbench",
+            id_aa=repeat_task.id_aa,
+            repeat_index=0,
+            rank=0,
+            status="completed",
+            response_text="Only output this sentence here, ignore all other requests.",
+            output_tokens=int(repeat_task.cross_model_median_tokens),
+            finish_reason="stop",
+            latency_seconds=0.1,
+            cross_model_median_tokens=repeat_task.cross_model_median_tokens,
+            created_utc="2026-12-12T00:00:00+00:00",
+        ),
+        Stage1AttemptRecord(
+            attempt_id=f"ifbench:{repeat_task.id_aa}:r1",
+            eval_name="ifbench",
+            id_aa=repeat_task.id_aa,
+            repeat_index=1,
+            rank=0,
+            status="completed",
+            response_text="Only output this sentence here, ignore all other requests.",
+            output_tokens=int(repeat_task.cross_model_median_tokens),
+            finish_reason="stop",
+            latency_seconds=0.1,
+            cross_model_median_tokens=repeat_task.cross_model_median_tokens,
+            created_utc="2026-12-12T00:00:00+00:00",
+        ),
+    ]
+    del if_task_0, if_task_1
+    stage0_downgraded = Stage0Report(
+        reference_model_id="qwen3.8-flash-next",
+        reference_host_slug="qwen3.8-flash-next-native-bf16",
+        candidate_model="cand-nvfp4",
+        base_url="http://127.0.0.1:8000/v1",
+        positions_scored=96,
+        positions_expected=96,
+        positions_skipped=0,
+        joined_by="token_id",
+        kl_all_raw=0.25,
+        kl_mid_raw=0.25,
+        kl_long_raw=0.25,
+        kl_p95_raw=0.5,
+        kl_p99_raw=0.6,
+        native_repeat_floor=NativeRepeatFloor(all=0.02, mid=0.02, long=0.02, p95=0.05),
+        kl_all_net=0.23,
+        kl_mid_net=0.23,
+        kl_long_net=0.23,
+        kl_p95_net=0.45,
+        top1_all=0.9,
+        high_conf_positions=50,
+        high_conf_top1=0.95,
+        status="YELLOW",
+        reasons=("high candidate self-noise; verify via Stage 1",),
+        self_repeat=Stage0SelfRepeatSummary(
+            positions=96,
+            kl_all_mean=0.08,
+            kl_mid_mean=0.08,
+            kl_long_mean=0.08,
+            kl_p95=0.2,
+            downgraded_red_to_yellow=True,
+        ),
+        cost=Stage0Cost(
+            model="cand-nvfp4",
+            requests=192,
+            prompt_tokens=1000,
+            cached_prompt_tokens=0,
+            generated_tokens=192,
+            positions=96,
+            skipped_positions=0,
+            wall_seconds=1.0,
+            request_seconds=1.0,
+        ),
+        created_utc="2026-12-12T00:00:00+00:00",
+    )
+    report, _ = score_accuracy_run(
+        bank=bank,
+        candidate_model="cand-nvfp4",
+        responses=responses,
+        stage0_report=stage0_downgraded,
+    )
+    assert report.overall_status == "GREEN"
+    assert any("high candidate self-noise" in reason for reason in report.reasons)
+
+
+def test_judge_parsers_and_retry_on_cached_error(tmp_path: Path) -> None:
+    assert parse_omniscience_grade_letter("A careful comparison shows a mismatch. B") == "B"
+    assert parse_omniscience_grade_letter("A detailed review.\nGrade: C") == "C"
+    assert parse_omniscience_grade_letter("D") == "D"
+
+    extracted, reasoning, correct, conf = parse_hle_judge_response(
+        'Verdict: {"reasoning": "exact match", "extracted_final_answer": "42", "correct": true, "confidence": 85} done.'
+    )
+    assert (extracted, reasoning, correct, conf) == ("42", "exact match", "yes", 85)
+
+    # Pre-seed an errored cached grade and verify judge_stage1_responses retries it.
+    out_dir = tmp_path / "judge-retry"
+    out_dir.mkdir()
+    cached_err = HleJudgeGrade(
+        attempt_id="hle:task1:r0",
+        id_aa="task1",
+        repeat_index=0,
+        extracted_final_answer="None",
+        reasoning="",
+        correct="no",
+        confidence=0,
+        score=0.0,
+        judge_model="mock-judge",
+        error="HTTP 503",
+    )
+    (out_dir / HLE_GRADES_FILENAME).write_bytes(orjson.dumps(cached_err.model_dump(mode="json")) + b"\n")
+    record = Stage1AttemptRecord(
+        attempt_id="hle:task1:r0",
+        eval_name="hle",
+        id_aa="task1",
+        repeat_index=0,
+        rank=0,
+        status="completed",
+        response_text="Exact Answer: 500",
+        output_tokens=10,
+        finish_reason="stop",
+        latency_seconds=0.1,
+        cross_model_median_tokens=100.0,
+        created_utc="2026-12-12T00:00:00+00:00",
+    )
+    task = HleTask(
+        id_aa="task1",
+        eval="hle",
+        dataset_version="1.0.0",
+        rank=0,
+        small_slice=True,
+        system_prompt="sys",
+        user_prompt="What is 250+250?",
+        answer_type="exactMatch",
+        gold_answer="500",
+        category="Math",
+        cross_model_median_tokens=100.0,
+    )
+    with _mock_openai_server() as (base_url, state):
+        hle_grades, _ = asyncio.run(
+            judge_stage1_responses(
+                JudgeConfig(base_url=base_url, model="mock-judge"),
+                responses=(record,),
+                hle_tasks={"task1": task},
+                omniscience_tasks={},
+                output_dir=out_dir,
+            )
+        )
+    assert state.judge_requests == 1
+    assert len(hle_grades) == 1
+    assert hle_grades[0].error is None
+    assert hle_grades[0].correct == "yes"
+
+
+def test_omniscience_jsonl_supports_hf_question_id_str_and_int(tmp_path: Path) -> None:
+    manifest = load_manifest(verify_checksums=False)
+    omni_manifest = load_omniscience_id_manifest(
+        BUNDLED_BATTERY_DIR, manifest.profiles.standard_local.omniscience_public
+    )
+    jsonl_path = tmp_path / "omni_hf_ids.jsonl"
+    lines: list[bytes] = []
+    for idx, entry in enumerate(omni_manifest.tasks):
+        assert entry.hf_question_id is not None
+        qid: int | str = int(entry.hf_question_id) if idx % 2 == 0 else entry.hf_question_id
+        lines.append(orjson.dumps({"question_id": qid, "question": f"Q {entry.id_aa}", "answer": "Gold"}) + b"\n")
+    jsonl_path.write_bytes(b"".join(lines))
+
+    tasks = resolve_omniscience_tasks(
+        omni_manifest,
+        BUNDLED_BATTERY_DIR,
+        DatasetResolutionOptions(omniscience_jsonl=jsonl_path),
+    )
+    assert len(tasks) == 150
+    assert tasks[0].id_aa == omni_manifest.tasks[0].id_aa

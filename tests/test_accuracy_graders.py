@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import orjson
 import pytest
 
@@ -13,10 +15,11 @@ from agentperf_local.accuracy.bfcl_grader import (
 from agentperf_local.accuracy.bundle import load_manifest, load_stage1_bank, load_stage1_reference
 from agentperf_local.accuracy.ifbench_grader import (
     SUPPORTED_IFBENCH_INSTRUCTIONS,
+    _treebank_word_tokenize,
     check_ifbench_instruction,
     grade_ifbench_response,
 )
-from agentperf_local.accuracy.models import RecordedToolCall, Stage1AttemptRecord
+from agentperf_local.accuracy.models import BfclTask, RecordedToolCall, Stage1AttemptRecord
 from agentperf_local.accuracy.scoring import score_accuracy_run
 from agentperf_local.common.json_types import JsonObject, JsonValue
 
@@ -255,6 +258,75 @@ def test_bfcl_red_gate_absolute_and_relative_to_reference() -> None:
     status_5, ref_fails = _run_with_failures(5, with_ref=True)
     assert ref_fails is not None
     assert status_5 == "GREEN"
-    expected_red = max(manifest.gating.bfcl_fails_red_abs, round(ref_fails) + manifest.gating.bfcl_fails_red_delta)
+    expected_red = math.ceil(max(manifest.gating.bfcl_fails_red_abs, ref_fails + manifest.gating.bfcl_fails_red_delta))
     status_red, _ = _run_with_failures(expected_red, with_ref=True)
     assert status_red == "RED"
+
+
+def test_bfcl_schema_type_enforcement() -> None:
+    task = BfclTask(
+        id_aa="bfcl_type_test",
+        eval="bfcl_single_turn",
+        dataset_version="1.0",
+        rank=0,
+        small_slice=True,
+        category="simple",
+        language="Python",
+        user_prompt="Call demo.",
+        functions=(
+            {
+                "name": "demo.fn",
+                "description": "Demo function",
+                "parameters": {
+                    "type": "dict",
+                    "required": ["count", "rate", "nums"],
+                    "properties": {
+                        "count": {"type": "integer"},
+                        "rate": {"type": "float"},
+                        "flag": {"type": "boolean"},
+                        "nums": {"type": "array", "items": {"type": "integer"}},
+                    },
+                },
+            },
+        ),
+        ground_truth=({"demo.fn": {"count": [3], "rate": [2.0], "flag": [True, ""], "nums": [[1, 2]]}},),
+        cross_model_median_tokens=100.0,
+    )
+
+    # Omitting optional flag and passing int for float (promotion) passes.
+    ok_grade = grade_bfcl_response(
+        task,
+        (RecordedToolCall(name="demo_fn", arguments='{"count": 3, "rate": 2, "nums": [1, 2]}'),),
+    )
+    assert ok_grade.passed is True
+
+    # Explicitly passing "" for a boolean param must be rejected (even though "" is an omission sentinel).
+    empty_str_bool = grade_bfcl_response(
+        task,
+        (RecordedToolCall(name="demo_fn", arguments='{"count": 3, "rate": 2.0, "flag": "", "nums": [1, 2]}'),),
+    )
+    assert empty_str_bool.passed is False
+    assert empty_str_bool.error_type == "type_error"
+
+    # Passing float for an integer parameter or array item must be rejected.
+    float_for_int = grade_bfcl_response(
+        task,
+        (RecordedToolCall(name="demo_fn", arguments='{"count": 3.0, "rate": 2.0, "nums": [1, 2]}'),),
+    )
+    assert float_for_int.passed is False
+    assert float_for_int.error_type == "type_error"
+
+    float_in_int_array = grade_bfcl_response(
+        task,
+        (RecordedToolCall(name="demo_fn", arguments='{"count": 3, "rate": 2.0, "nums": [1.0, 2]}'),),
+    )
+    assert float_in_int_array.passed is False
+    assert float_in_int_array.error_type == "type_error"
+
+
+def test_ifbench_treebank_tokenizer_preserves_numbers_and_splits_contractions() -> None:
+    tokens = _treebank_word_tokenize("We cannot meet at 12:30 with 1,000 people, right?")
+    assert "12:30" in tokens
+    assert "1,000" in tokens
+    assert tokens[1:3] == ["can", "not"]
+    assert _treebank_word_tokenize("I don't wanna go") == ["I", "do", "n't", "wan", "na", "go"]

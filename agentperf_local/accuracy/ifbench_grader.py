@@ -334,21 +334,40 @@ def count_stopwords(text: str) -> int:
     return sum(1 for token in _WORD_RE.findall(text) if token.lower() in _ENGLISH_STOPWORDS)
 
 
+_TREEBANK_CONTRACTIONS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b(can)(not)\b", re.IGNORECASE), r" \1 \2 "),
+    (re.compile(r"\b(d')([yY]e)\b"), r" \1 \2 "),
+    (re.compile(r"\b(gim)(me)\b", re.IGNORECASE), r" \1 \2 "),
+    (re.compile(r"\b(gon)(na)\b", re.IGNORECASE), r" \1 \2 "),
+    (re.compile(r"\b(got)(ta)\b", re.IGNORECASE), r" \1 \2 "),
+    (re.compile(r"\b(lem)(me)\b", re.IGNORECASE), r" \1 \2 "),
+    (re.compile(r"\b(more)('n)\b", re.IGNORECASE), r" \1 \2 "),
+    (re.compile(r"\b(wan)(na)\b", re.IGNORECASE), r" \1 \2 "),
+    (re.compile(r" ('t)(is)\b", re.IGNORECASE), r" \1 \2 "),
+    (re.compile(r" ('t)(was)\b", re.IGNORECASE), r" \1 \2 "),
+)
+
+
 def _treebank_word_tokenize(sentence: str) -> list[str]:
-    """Tokenize one sentence into Penn Treebank-style word and punctuation tokens."""
+    """Tokenize one sentence matching NLTK's Penn Treebank word tokenizer."""
     text = re.sub(r"^\"", "`` ", sentence)
-    text = re.sub(r"([ (\[{<])\"", r"\1 `` ", text)
+    text = re.sub(r"(``)", r" \1 ", text)
+    text = re.sub(r"([ (\[\{<])(\"|\'{2})", r"\1 `` ", text)
+    text = re.sub(r"([:,])([^\d])", r" \1 \2", text)
+    text = re.sub(r"([:,])$", r" \1 ", text)
     text = re.sub(r"\.\.\.", " ... ", text)
-    text = re.sub(r"([,;:@#$%&])", r" \1 ", text)
+    text = re.sub(r"[;@#$%&]", r" \g<0> ", text)
     text = re.sub(r"([^\.])(\.)([\]\)}>\"']*)\s*$", r"\1 \2\3 ", text)
-    text = re.sub(r"([?!])", r" \1 ", text)
-    text = re.sub(r"([\]\[\(\)\{\}\<\>])", r" \1 ", text)
-    text = re.sub(r"--", " -- ", text)
-    text = re.sub(r"\"", " '' ", text)
+    text = re.sub(r"[?!]", r" \g<0> ", text)
     text = re.sub(r"([^'])' ", r"\1 ' ", text)
-    text = re.sub(r"'([sSmMdD]) ", r" '\1 ", text)
-    text = re.sub(r"'(ll|LL|re|RE|ve|VE) ", r" '\1 ", text)
-    text = re.sub(r"(n't|N'T) ", r" \1 ", text)
+    text = re.sub(r"[\]\[\(\)\{\}\<\>]", r" \g<0> ", text)
+    text = re.sub(r"--", " -- ", text)
+    text = f" {text} "
+    text = re.sub(r"\"", " '' ", text)
+    text = re.sub(r"(\S)('')", r"\1 \2 ", text)
+    text = re.sub(r"([^' ])('[sSmMdD]|'[lL][lL]|'[rR][eE]|'[vV][eE]|n't|N'T)(?=\s|$)", r"\1 \2 ", text)
+    for pattern, repl in _TREEBANK_CONTRACTIONS:
+        text = pattern.sub(repl, text)
     return text.split()
 
 

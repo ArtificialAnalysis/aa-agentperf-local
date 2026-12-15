@@ -3,20 +3,23 @@
 from __future__ import annotations
 
 import asyncio
-import os
+import functools
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Self
 
 import httpx
 import orjson
 import tiktoken
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr, model_validator
 
+from agentperf_local.accuracy._io import append_jsonl_record, load_jsonl_by_attempt_id, write_bytes_atomic
 from agentperf_local.accuracy.bundle import LoadedStage1Bank, load_stage1_bank
 from agentperf_local.accuracy.datasets import DatasetResolutionOptions
+from agentperf_local.accuracy.judge import HLE_GRADES_FILENAME, OMNISCIENCE_GRADES_FILENAME
 from agentperf_local.accuracy.models import (
     AttemptStatus,
     BatteryProfile,
@@ -42,8 +45,7 @@ DEFAULT_STAGE1_MAX_RETRIES = 3
 _RETRYABLE_STATUS_CODES = frozenset((429, 500, 502, 503, 504))
 
 
-@dataclass(slots=True)
-class Stage1RunConfig:
+class Stage1RunConfig(BaseModel, frozen=True):
     """Configure one Stage 1 generation run."""
 
     base_url: str
@@ -64,37 +66,48 @@ class Stage1RunConfig:
     max_retries: int = DEFAULT_STAGE1_MAX_RETRIES
     resume: bool = True
 
+    @model_validator(mode="after")
+    def check_invariants(self) -> Self:
+        normalized = normalize_base_url(self.base_url)
+        if self.api_key is not None and url_is_cleartext_remote(normalized):
+            raise ValueError("refusing to send an API key over cleartext HTTP to a non-loopback host")
+        if self.concurrency < 1:
+            raise ValueError("concurrency must be at least 1")
+        if self.timeout_seconds <= 0.0:
+            raise ValueError("timeout_seconds must be positive")
+        if self.max_retries < 1:
+            raise ValueError("max_retries must be at least 1")
+        if self.max_tasks is not None and self.max_tasks < 1:
+            raise ValueError("max_tasks must be at least 1")
+        if self.max_output_tokens is not None and self.max_output_tokens < 1:
+            raise ValueError("max_output_tokens must be at least 1")
+        return self
+
+
+@functools.lru_cache(maxsize=1)
+def _get_cl100k_encoding() -> tiktoken.Encoding | None:
+    try:
+        return tiktoken.get_encoding("cl100k_base")
+    except Exception:
+        return None
+
 
 def _estimate_tokens(text: str) -> int:
     if not text:
         return 0
-    encoding = tiktoken.get_encoding("cl100k_base")
+    encoding = _get_cl100k_encoding()
+    if encoding is None:
+        return max(1, len(text) // 4)
     return len(encoding.encode(text, disallowed_special=()))
 
 
 def load_recorded_responses(responses_path: Path) -> tuple[Stage1AttemptRecord, ...]:
     """Read all recorded Stage 1 attempts from a JSONL checkpoint file."""
-    if not responses_path.is_file():
-        return ()
-    by_id: dict[str, Stage1AttemptRecord] = {}
-    for line_number, raw_line in enumerate(responses_path.read_bytes().splitlines(), start=1):
-        if not raw_line.strip():
-            continue
-        record = read_record(Stage1AttemptRecord, raw_line, f"{responses_path.name}:{line_number}")
-        existing = by_id.get(record.attempt_id)
-        if existing is None or (existing.status == "error" and record.status != "error"):
-            by_id[record.attempt_id] = record
-        else:
-            by_id[record.attempt_id] = record
-    return tuple(by_id.values())
-
-
-def _append_jsonl_record(path: Path, record: Stage1AttemptRecord) -> None:
-    encoded = orjson.dumps(record.model_dump(mode="json")) + b"\n"
-    with path.open("ab") as target:
-        target.write(encoded)
-        target.flush()
-        os.fsync(target.fileno())
+    return load_jsonl_by_attempt_id(
+        responses_path,
+        Stage1AttemptRecord,
+        should_replace=lambda existing, new: existing.status == "error" or new.status != "error",
+    )
 
 
 def _extract_message_fields(
@@ -117,7 +130,7 @@ def _extract_message_fields(
     response_text = raw_content if isinstance(raw_content, str) else ""
 
     raw_reasoning = raw_message.get("reasoning_content")
-    if not isinstance(raw_reasoning, str):
+    if not isinstance(raw_reasoning, str) or not raw_reasoning:
         raw_reasoning = raw_message.get("reasoning")
     reasoning_text = raw_reasoning if isinstance(raw_reasoning, str) and raw_reasoning else None
 
@@ -195,7 +208,7 @@ class _Stage1Runner:
         async with semaphore:
             record = await self._send_attempt(client, attempt)
             async with self.write_lock:
-                _append_jsonl_record(self.responses_path, record)
+                append_jsonl_record(self.responses_path, orjson.dumps(record.model_dump(mode="json")))
             return record
 
     async def _send_attempt(self, client: httpx.AsyncClient, attempt: ScheduledAttempt) -> Stage1AttemptRecord:
@@ -313,8 +326,10 @@ def validate_stage1_resume(
     profile: BatteryProfile,
     bank_name: str | None = None,
     reference_model: str | None = None,
+    temperature: float | None = None,
+    max_output_tokens: int | None = None,
 ) -> Stage1RunMetadata | None:
-    """Verify an existing Stage 1 checkpoint matches the requested model, profile, and bank before resuming."""
+    """Verify an existing Stage 1 checkpoint matches the requested model, profile, bank, and sampling."""
     meta_path = output_dir / STAGE1_META_FILENAME
     responses_path = output_dir / RESPONSES_FILENAME
     if meta_path.is_file():
@@ -326,12 +341,12 @@ def validate_stage1_resume(
             mismatches.append(f"profile {existing_meta.profile!r} != {profile!r}")
         if bank_name is not None and existing_meta.bank_name != bank_name:
             mismatches.append(f"bank {existing_meta.bank_name!r} != {bank_name!r}")
-        if (
-            reference_model is not None
-            and existing_meta.reference_model is not None
-            and existing_meta.reference_model != reference_model
-        ):
+        if existing_meta.reference_model != reference_model:
             mismatches.append(f"reference_model {existing_meta.reference_model!r} != {reference_model!r}")
+        if existing_meta.temperature != temperature:
+            mismatches.append(f"temperature {existing_meta.temperature!r} != {temperature!r}")
+        if existing_meta.max_output_tokens != max_output_tokens:
+            mismatches.append(f"max_output_tokens {existing_meta.max_output_tokens!r} != {max_output_tokens!r}")
         if mismatches:
             details = "; ".join(mismatches)
             raise ValueError(
@@ -349,8 +364,9 @@ def validate_stage1_resume(
 
 def _write_stage1_meta(output_dir: Path, meta: Stage1RunMetadata) -> Path:
     meta_path = output_dir / STAGE1_META_FILENAME
-    meta_path.write_bytes(
-        orjson.dumps(meta.model_dump(mode="json"), option=orjson.OPT_INDENT_2 | orjson.OPT_APPEND_NEWLINE)
+    write_bytes_atomic(
+        meta_path,
+        orjson.dumps(meta.model_dump(mode="json"), option=orjson.OPT_INDENT_2 | orjson.OPT_APPEND_NEWLINE),
     )
     return meta_path
 
@@ -361,11 +377,7 @@ async def run_stage1_generation(
     bank: LoadedStage1Bank | None = None,
 ) -> tuple[LoadedStage1Bank, tuple[Stage1AttemptRecord, ...]]:
     """Execute Stage 1 chat-completion attempts with durable checkpointing and resume."""
-    if config.concurrency < 1:
-        raise ValueError("concurrency must be at least 1")
     normalized_url = normalize_base_url(config.base_url)
-    if config.api_key is not None and url_is_cleartext_remote(normalized_url):
-        raise ValueError("refusing to send an API key over cleartext HTTP to a non-loopback host")
 
     loaded_bank = (
         bank
@@ -391,16 +403,11 @@ async def run_stage1_generation(
             profile=config.profile,
             bank_name=loaded_bank.manifest.bank_name,
             reference_model=config.reference_model,
+            temperature=config.temperature,
+            max_output_tokens=config.max_output_tokens,
         )
     else:
-        for stale_name in (
-            RESPONSES_FILENAME,
-            "hle_grades.jsonl",
-            "omniscience_grades.jsonl",
-            "hle_judge_grades.jsonl",
-            "omniscience_judge_grades.jsonl",
-            "terminalbench_grades.jsonl",
-        ):
+        for stale_name in (RESPONSES_FILENAME, HLE_GRADES_FILENAME, OMNISCIENCE_GRADES_FILENAME):
             stale_path = config.output_dir / stale_name
             if stale_path.exists():
                 stale_path.unlink()

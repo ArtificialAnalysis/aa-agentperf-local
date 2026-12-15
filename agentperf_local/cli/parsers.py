@@ -442,15 +442,10 @@ def _add_accuracy_judge_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--judge-base-url", default=None, help="optional OpenAI-compatible LLM judge API base URL")
     parser.add_argument("--judge-model", default=None, help="optional LLM judge model identifier")
     parser.add_argument(
-        "--judge-api-key",
-        default=None,
-        help="optional LLM judge API key (held in SecretStr; prefer --judge-api-key-env)",
-    )
-    parser.add_argument(
         "--judge-api-key-env",
         metavar="NAME",
         default=None,
-        help="read the optional LLM judge API key from this environment variable",
+        help="environment variable holding the optional LLM judge API key",
     )
     parser.add_argument(
         "--judge-concurrency",
@@ -620,7 +615,7 @@ def _add_accuracy_parser(subparsers: argparse._SubParsersAction[argparse.Argumen
 
     list_refs = accuracy_sub.add_parser(
         "list-refs",
-        help="list bundled Stage 0 reference models, profiles, and verify bundle checksums",
+        help="list bundled Stage 0 and Stage 1 reference models, profiles, and verify bundle checksums",
     )
     _add_accuracy_bundle_flag(list_refs)
     list_refs.add_argument(
@@ -652,7 +647,7 @@ def _add_accuracy_parser(subparsers: argparse._SubParsersAction[argparse.Argumen
 
     stage1 = accuracy_sub.add_parser(
         "stage1",
-        help="run Stage 1 public battery generations (HLE, IFBench, Public Omniscience, BFCL) and score locally",
+        help="run Stage 1 public battery generations (HLE, IFBench, Omniscience, BFCL, Terminal-Bench 2.1) and score",
     )
     stage1.add_argument("--base-url", required=True, help="OpenAI-compatible API base URL")
     stage1.add_argument("--model", required=True, help="candidate model identifier served at --base-url")

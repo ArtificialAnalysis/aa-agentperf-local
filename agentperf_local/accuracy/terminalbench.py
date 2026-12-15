@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import os
 import platform
+import secrets
 import shutil
 import subprocess
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Self
 
 import orjson
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr, model_validator
 
+from agentperf_local.accuracy._io import append_jsonl_record, load_jsonl_by_attempt_id
 from agentperf_local.accuracy.bundle import make_attempt_id
 from agentperf_local.accuracy.models import (
     AttemptStatus,
@@ -26,7 +28,6 @@ from agentperf_local.accuracy.models import (
 from agentperf_local.accuracy.stage1 import RESPONSES_FILENAME, load_recorded_responses
 from agentperf_local.client.endpoint import normalize_base_url, url_is_cleartext_remote
 from agentperf_local.common.json_types import JsonObject, normalize_json_object
-from agentperf_local.common.models import read_record
 
 TERMINALBENCH_GRADES_FILENAME = "terminalbench_grades.jsonl"
 TERMINALBENCH_JOBS_DIRNAME = "harbor_jobs"
@@ -39,8 +40,7 @@ DEFAULT_TERMINALBENCH_TIMEOUT_SECONDS = 7200.0
 MAX_HARBOR_CONCURRENCY = 8
 
 
-@dataclass(slots=True)
-class TerminalBenchRunConfig:
+class TerminalBenchRunConfig(BaseModel, frozen=True):
     """Configure one local Harbor + Docker Terminal-Bench 2.1 run."""
 
     base_url: str
@@ -49,7 +49,7 @@ class TerminalBenchRunConfig:
     api_key: SecretStr | None = None
     dataset: str | None = None
     local_dataset_path: Path | None = None
-    agent: str = DEFAULT_HARBOR_AGENT
+    agent: str | None = None
     temperature: float | None = None
     concurrency: int = DEFAULT_TERMINALBENCH_CONCURRENCY
     timeout_seconds: float = DEFAULT_TERMINALBENCH_TIMEOUT_SECONDS
@@ -57,6 +57,17 @@ class TerminalBenchRunConfig:
     docker_bin: str = DEFAULT_DOCKER_BIN
     force_build: bool = False
     resume: bool = True
+
+    @model_validator(mode="after")
+    def check_invariants(self) -> Self:
+        normalized = normalize_base_url(self.base_url)
+        if self.api_key is not None and url_is_cleartext_remote(normalized):
+            raise ValueError("refusing to send an API key over cleartext HTTP to a non-loopback host")
+        if self.concurrency < 1:
+            raise ValueError("concurrency must be at least 1")
+        if self.timeout_seconds <= 0.0:
+            raise ValueError("timeout_seconds must be positive")
+        return self
 
 
 def check_docker_available(docker_bin: str = DEFAULT_DOCKER_BIN) -> tuple[bool, str]:
@@ -95,8 +106,8 @@ def resolve_harbor_command(harbor_bin: str | None = None) -> tuple[str, ...] | N
 
 
 def format_harbor_model(model: str) -> str:
-    """Prefix bare model names with `openai/` so Harbor routes them through OpenAI-compatible mode."""
-    return model if "/" in model else f"openai/{model}"
+    """Prefix model names with `openai/` so Harbor routes them through OpenAI-compatible mode."""
+    return model if model.startswith("openai/") else f"openai/{model}"
 
 
 def normalize_harbor_task_name(raw_task_name: str) -> str:
@@ -171,22 +182,11 @@ def build_harbor_command(
 
 def load_terminalbench_grades(path: Path) -> tuple[TerminalBenchGrade, ...]:
     """Read previously recorded Terminal-Bench 2.1 grades from a JSONL file."""
-    if not path.is_file():
-        return ()
-    by_id: dict[str, TerminalBenchGrade] = {}
-    for line_number, raw_line in enumerate(path.read_bytes().splitlines(), start=1):
-        if not raw_line.strip():
-            continue
-        grade = read_record(TerminalBenchGrade, raw_line, f"{path.name}:{line_number}")
-        by_id[grade.attempt_id] = grade
-    return tuple(by_id.values())
-
-
-def _append_jsonl_bytes(path: Path, payload: bytes) -> None:
-    with path.open("ab") as target:
-        target.write(payload + b"\n")
-        target.flush()
-        os.fsync(target.fileno())
+    return load_jsonl_by_attempt_id(
+        path,
+        TerminalBenchGrade,
+        should_replace=lambda existing, new: existing.error_type is not None or new.error_type is None,
+    )
 
 
 def _optional_int(obj: JsonObject, key: str) -> int | None:
@@ -196,18 +196,18 @@ def _optional_int(obj: JsonObject, key: str) -> int | None:
     return None
 
 
-def _extract_reward(payload: JsonObject) -> float:
+def _extract_reward(payload: JsonObject) -> float | None:
     verifier_result = payload.get("verifier_result")
     if not isinstance(verifier_result, dict):
-        return 0.0
+        return None
     rewards = verifier_result.get("rewards")
     if not isinstance(rewards, dict) or not rewards:
-        return 0.0
+        return None
     direct = rewards.get("reward")
     if isinstance(direct, int | float) and not isinstance(direct, bool):
         return float(direct)
     numeric = [float(val) for val in rewards.values() if isinstance(val, int | float) and not isinstance(val, bool)]
-    return max(numeric) if numeric else 0.0
+    return max(numeric) if numeric else None
 
 
 def _extract_exception(payload: JsonObject) -> tuple[str | None, str | None]:
@@ -246,13 +246,16 @@ def parse_harbor_job_results(
         for result_file in sorted(job_dir.glob("*/result.json")):
             if not result_file.is_file():
                 continue
-            payload = normalize_json_object(orjson.loads(result_file.read_bytes()))
+            try:
+                payload = normalize_json_object(orjson.loads(result_file.read_bytes()))
+            except (OSError, orjson.JSONDecodeError, ValueError):
+                continue
             raw_task = payload.get("task_name")
             if isinstance(raw_task, str) and raw_task:
                 trials_by_task[raw_task] = payload
                 normalized_task = normalize_harbor_task_name(raw_task)
                 if normalized_task:
-                    trials_by_task.setdefault(normalized_task, payload)
+                    trials_by_task[normalized_task] = payload
 
     now_utc = datetime.now(UTC).isoformat()
     records: list[Stage1AttemptRecord] = []
@@ -290,7 +293,7 @@ def parse_harbor_job_results(
             )
             continue
 
-        reward = _extract_reward(trial)
+        raw_reward = _extract_reward(trial)
         exc_type, exc_msg = _extract_exception(trial)
         raw_trial_name = trial.get("trial_name")
         trial_name = raw_trial_name if isinstance(raw_trial_name, str) and raw_trial_name else None
@@ -302,6 +305,10 @@ def parse_harbor_job_results(
             input_tokens = _optional_int(agent_result, "n_input_tokens")
             output_tokens = _optional_int(agent_result, "n_output_tokens")
 
+        if exc_type is None and raw_reward is None:
+            exc_type = "missing_verifier_result"
+            exc_msg = f"Harbor trial missing verifier_result/rewards for task {task.id_aa}"
+        reward = 0.0 if raw_reward is None else raw_reward
         passed = exc_type is None and reward >= 1.0
         status: AttemptStatus = "error" if exc_type is not None else "completed"
         latency = _parse_latency_seconds(trial)
@@ -342,6 +349,39 @@ def parse_harbor_job_results(
     return tuple(records), tuple(grades)
 
 
+def _read_log_tail(log_path: Path, secret_value: str | None, max_chars: int = 300) -> str:
+    if not log_path.is_file():
+        return ""
+    try:
+        raw = log_path.read_bytes()
+    except OSError:
+        return ""
+    text = raw[-4096:].decode("utf-8", errors="replace").strip()
+    if secret_value:
+        text = text.replace(secret_value, "[REDACTED]")
+    return text[-max_chars:]
+
+
+def _checkpoint_harbor_results(
+    *,
+    job_dir: Path,
+    pending_tasks: Sequence[TerminalBenchTaskIdEntry],
+    responses_path: Path,
+    grades_path: Path,
+    existing_responses: dict[str, Stage1AttemptRecord],
+    existing_grades: dict[str, TerminalBenchGrade],
+    only_present_trials: bool = False,
+) -> None:
+    new_records, new_grades = parse_harbor_job_results(job_dir, pending_tasks)
+    for record, grade in zip(new_records, new_grades, strict=True):
+        if only_present_trials and grade.error_type == "missing_trial":
+            continue
+        append_jsonl_record(responses_path, orjson.dumps(record.model_dump(mode="json")))
+        existing_responses[record.attempt_id] = record
+        append_jsonl_record(grades_path, orjson.dumps(grade.model_dump(mode="json")))
+        existing_grades[grade.attempt_id] = grade
+
+
 def run_terminalbench_tasks(
     config: TerminalBenchRunConfig,
     tasks: Sequence[TerminalBenchTaskIdEntry],
@@ -352,8 +392,6 @@ def run_terminalbench_tasks(
     if not tasks:
         return (), ()
     normalized_url = normalize_base_url(config.base_url)
-    if config.api_key is not None and url_is_cleartext_remote(normalized_url):
-        raise ValueError("refusing to send an API key over cleartext HTTP to a non-loopback host")
 
     config.output_dir.mkdir(parents=True, exist_ok=True)
     responses_path = config.output_dir / RESPONSES_FILENAME
@@ -411,10 +449,17 @@ def run_terminalbench_tasks(
             if config.dataset is not None
             else (manifest.harbor_dataset if manifest is not None else DEFAULT_HARBOR_DATASET)
         )
-        agent_name = manifest.agent if manifest is not None else config.agent
+        agent_name = (
+            config.agent
+            if config.agent is not None
+            else (manifest.agent if manifest is not None else DEFAULT_HARBOR_AGENT)
+        )
         jobs_dir = config.output_dir / TERMINALBENCH_JOBS_DIRNAME
         jobs_dir.mkdir(parents=True, exist_ok=True)
-        job_name = f"tb21-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
+        job_name = f"tb21-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{secrets.token_hex(3)}"
+        job_dir = jobs_dir / job_name
+        job_dir.mkdir(parents=True, exist_ok=True)
+        log_path = job_dir / "harbor.log"
 
         cmd = build_harbor_command(
             harbor_cmd=harbor_cmd,
@@ -437,34 +482,49 @@ def run_terminalbench_tasks(
         env["OPENAI_API_KEY"] = secret_value if secret_value is not None else "not-required"
 
         try:
-            completed = subprocess.run(
-                cmd,
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=config.timeout_seconds,
-                check=False,
-            )
+            with log_path.open("wb") as log_handle:
+                completed = subprocess.run(
+                    cmd,
+                    env=env,
+                    stdout=log_handle,
+                    stderr=subprocess.STDOUT,
+                    timeout=config.timeout_seconds,
+                    check=False,
+                )
+        except subprocess.TimeoutExpired as error:
+            if any(job_dir.glob("*/result.json")):
+                _checkpoint_harbor_results(
+                    job_dir=job_dir,
+                    pending_tasks=pending_tasks,
+                    responses_path=responses_path,
+                    grades_path=grades_path,
+                    existing_responses=existing_responses,
+                    existing_grades=existing_grades,
+                    only_present_trials=True,
+                )
+            detail = _read_log_tail(log_path, secret_value)
+            suffix = f" (log tail: {detail})" if detail else ""
+            raise RuntimeError(
+                f"Harbor timed out after {config.timeout_seconds:.0f}s{suffix}; partial trials checkpointed"
+            ) from error
         except (OSError, subprocess.SubprocessError) as error:
             raise RuntimeError(f"Harbor execution failed: {error}") from error
 
-        job_dir = jobs_dir / job_name
         result_files = list(job_dir.glob("*/result.json")) if job_dir.is_dir() else []
         if completed.returncode != 0 and not result_files:
-            raw_detail = (completed.stderr or completed.stdout).strip()
-            if secret_value:
-                raw_detail = raw_detail.replace(secret_value, "[REDACTED]")
+            detail = _read_log_tail(log_path, secret_value)
             raise RuntimeError(
-                f"Harbor exited with code {completed.returncode} and produced no trial results: {raw_detail[:300]}"
+                f"Harbor exited with code {completed.returncode} and produced no trial results: {detail}"
             )
 
-        new_records, new_grades = parse_harbor_job_results(job_dir, pending_tasks)
-        for record in new_records:
-            _append_jsonl_bytes(responses_path, orjson.dumps(record.model_dump(mode="json")))
-            existing_responses[record.attempt_id] = record
-        for grade in new_grades:
-            _append_jsonl_bytes(grades_path, orjson.dumps(grade.model_dump(mode="json")))
-            existing_grades[grade.attempt_id] = grade
+        _checkpoint_harbor_results(
+            job_dir=job_dir,
+            pending_tasks=pending_tasks,
+            responses_path=responses_path,
+            grades_path=grades_path,
+            existing_responses=existing_responses,
+            existing_grades=existing_grades,
+        )
 
     ordered_records = tuple(
         existing_responses[make_attempt_id("terminalbench_v2_1", task.id_aa, 0)]

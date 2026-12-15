@@ -187,3 +187,23 @@ recomputed totals, file hashes, and cross-file bindings.
 Changing a metric definition, privacy meaning, canonicalization rule, or required
 field requires a new schema and profile. Superseded schemas are removed until a
 released version has produced artifacts that need them.
+
+## Deployment accuracy battery output
+
+`agentperf-local accuracy` writes checkpoint and report files into `--output-dir`:
+
+| File | Contents |
+| --- | --- |
+| `stage0_report.json` | Stage 0 KL summary, native repeat-floor subtraction, Option A self-repeat summary, request cost, and gate verdict. |
+| `stage0_positions.jsonl` | Per-position forward/reverse KL and top-1 agreement across probed coding-trajectory cuts. |
+| `stage1_meta.json` | Stage 1 bank, profile, candidate model, reference model, sampling parameters, and concurrency used for resume checks. |
+| `responses.jsonl` | Durable per-attempt Stage 1 responses, reasoning text, tool calls, token counts, and finish/error status. |
+| `hle_judge_grades.jsonl` | Optional local LLM judge verdicts for HLE attempts (appended per attempt for resume). |
+| `omniscience_judge_grades.jsonl` | Optional local LLM judge A/B/C/D verdicts for Public Omniscience attempts. |
+| `terminalbench_grades.jsonl` | Harbor verifier pass/reward/token outcomes for Terminal-Bench 2.1 trials (`standard` profile). |
+| `accuracy_report.json` | Overall and per-gate verdict (Stage 0, validity, verbosity, reasoning, IFBench, BFCL, HLE, Omniscience, Terminal-Bench 2.1). |
+| `accuracy_submission.json` | Upload-ready bundle containing manifest digests, Stage 0/Stage 1 reports, raw responses, and local grades. |
+
+JSON reports and metadata are written atomically via same-directory temporary
+files with `fsync` and `os.replace`. API keys and environment-variable names
+are never written to any accuracy artifact.

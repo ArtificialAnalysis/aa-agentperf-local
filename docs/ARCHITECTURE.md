@@ -56,6 +56,7 @@ Each package imports only from packages above it in this table.
 | `telemetry` | The NVIDIA collector, the replay-scoped power collector, and post-phase reduction. |
 | `deployment` | The model catalog, context policy, framework selection, the pinned-file cache, endpoint probes, runtime qualification, the owned server, and the managed-run pipeline. |
 | `submission` | The typed body, the pinned spec check, the framework-commit lookup, and the upload client. |
+| `accuracy` | The public deployment accuracy battery: Stage 0 KL probe, Stage 1 generation and resume, runtime Hugging Face dataset loaders, Harbor/Docker Terminal-Bench 2.1 runner, deterministic IFBench/BFCL graders, optional LLM judge, and gating/scoring. |
 | `tui` | The Textual app, its stylesheet, inputs, model list, messages, labels, widgets, branding, and the replay controller contract. |
 | `cli` | The argument readers, the parser definitions, and one module per group of commands. |
 
@@ -243,7 +244,6 @@ scored run. The next attempt starts from a clean boundary.
 
 ## Not implemented
 
-- a scored accuracy suite;
 - bundled runtime binaries or a general model installer;
 - signed catalogs (the bundled catalog is anchored on the release commit);
 - power measurement without `nvidia-smi`;

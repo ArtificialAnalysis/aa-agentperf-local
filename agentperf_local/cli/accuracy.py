@@ -17,19 +17,29 @@ from agentperf_local.accuracy.bundle import (
     verify_bundle_checksums,
 )
 from agentperf_local.accuracy.datasets import DatasetResolutionOptions
-from agentperf_local.accuracy.judge import JudgeConfig, judge_stage1_responses
+from agentperf_local.accuracy.judge import (
+    HLE_GRADES_FILENAME,
+    OMNISCIENCE_GRADES_FILENAME,
+    JudgeConfig,
+    judge_stage1_responses,
+    load_hle_grades,
+    load_omniscience_grades,
+)
 from agentperf_local.accuracy.models import (
     BATTERY_PROFILES,
     EVAL_NAMES,
+    BatteryManifest,
     BatteryProfile,
     EvalName,
     HleJudgeGrade,
     OmniscienceJudgeGrade,
     Stage0Report,
     Stage1AttemptRecord,
+    Stage1ReferenceBundle,
     TerminalBenchGrade,
 )
 from agentperf_local.accuracy.scoring import (
+    clear_stage1_artifacts,
     load_directory_inputs,
     score_accuracy_run,
     write_scoring_artifacts,
@@ -89,6 +99,20 @@ def _read_optional_evals(namespace: argparse.Namespace) -> tuple[EvalName, ...] 
     return tuple(one_of(part, EVAL_NAMES, "--evals") for part in parts)
 
 
+def _validate_evals_for_profile(
+    manifest: BatteryManifest,
+    profile: BatteryProfile,
+    evals: tuple[EvalName, ...] | None,
+) -> None:
+    if evals is None:
+        return
+    profile_spec = manifest.profiles.for_profile(profile)
+    unsupported = [name for name in evals if profile_spec.eval_spec(name) is None]
+    if unsupported:
+        names = ", ".join(unsupported)
+        raise ValueError(f"profile {profile!r} does not include eval(s): {names}")
+
+
 def _read_dataset_options(namespace: argparse.Namespace) -> DatasetResolutionOptions:
     return DatasetResolutionOptions(
         hle_jsonl=read_optional_path(namespace, "hle_jsonl"),
@@ -100,14 +124,7 @@ def _read_dataset_options(namespace: argparse.Namespace) -> DatasetResolutionOpt
 
 
 def _read_judge_api_key(namespace: argparse.Namespace) -> SecretStr | None:
-    direct = read_optional_string(namespace, "judge_api_key")
     env_name = read_optional_string(namespace, "judge_api_key_env")
-    if direct is not None and env_name is not None:
-        raise ValueError("pass either --judge-api-key or --judge-api-key-env, not both")
-    if direct is not None:
-        if not direct or any(char.isspace() for char in direct):
-            raise ValueError("--judge-api-key must be non-empty and contain no whitespace")
-        return SecretStr(direct)
     if env_name is None:
         return None
     if API_KEY_ENV_PATTERN.fullmatch(env_name) is None:
@@ -124,7 +141,7 @@ def _read_optional_judge_config(namespace: argparse.Namespace) -> JudgeConfig | 
     api_key = _read_judge_api_key(namespace)
     if base_url is None and model is None:
         if api_key is not None:
-            raise ValueError("--judge-api-key / --judge-api-key-env requires --judge-base-url and --judge-model")
+            raise ValueError("--judge-api-key-env requires --judge-base-url and --judge-model")
         return None
     if base_url is None or model is None:
         raise ValueError("local LLM judging requires both --judge-base-url and --judge-model")
@@ -134,6 +151,30 @@ def _read_optional_judge_config(namespace: argparse.Namespace) -> JudgeConfig | 
         api_key=api_key,
         concurrency=read_integer(namespace, "judge_concurrency"),
         timeout_seconds=read_number(namespace, "timeout_seconds"),
+    )
+
+
+def _build_stage0_config(
+    namespace: argparse.Namespace,
+    *,
+    reference_model: str,
+    concurrency_field: str,
+    api_key: SecretStr | None,
+) -> Stage0ProbeConfig:
+    return Stage0ProbeConfig(
+        base_url=read_string(namespace, "base_url"),
+        model=read_string(namespace, "model"),
+        reference_model_id=reference_model,
+        api_key=api_key,
+        bundle_dir=read_optional_path(namespace, "bundle_dir"),
+        output_dir=read_path(namespace, "output_dir"),
+        top_k=read_integer(namespace, "top_k"),
+        concurrency=read_integer(namespace, concurrency_field),
+        timeout_seconds=read_number(namespace, "timeout_seconds"),
+        prompt_cache=read_boolean(namespace, "prompt_cache"),
+        check_self_repeat=read_boolean(namespace, "check_self_repeat"),
+        auto_self_repeat_on_red=read_boolean(namespace, "auto_self_repeat_on_red"),
+        max_docs=read_optional_integer(namespace, "max_docs"),
     )
 
 
@@ -147,9 +188,9 @@ def _run_terminalbench_if_scheduled(
     api_key: SecretStr | None,
     resume: bool,
     skip_unavailable_evals: bool,
-) -> tuple[tuple[Stage1AttemptRecord, ...], tuple[TerminalBenchGrade, ...]]:
+) -> tuple[tuple[Stage1AttemptRecord, ...], tuple[TerminalBenchGrade, ...], str | None]:
     if not bank.terminalbench_tasks:
-        return (), ()
+        return (), (), None
     tb_concurrency = read_optional_integer(namespace, "terminalbench_concurrency")
     effective_concurrency = (
         tb_concurrency
@@ -170,17 +211,130 @@ def _run_terminalbench_if_scheduled(
         resume=resume,
     )
     try:
-        return run_terminalbench_tasks(
+        tb_records, tb_grades = run_terminalbench_tasks(
             tb_config,
             bank.terminalbench_tasks,
             manifest=bank.terminalbench_manifest,
         )
+        return tb_records, tb_grades, None
     except RuntimeError as error:
         if not skip_unavailable_evals:
             raise
-        bank.skipped_evals["terminalbench_v2_1"] = str(error)
         print(f"warning: skipping terminalbench_v2_1 ({error})", file=sys.stderr)
-        return (), ()
+        return (), (), str(error)
+
+
+def _build_stage1_config(
+    namespace: argparse.Namespace,
+    *,
+    api_key: SecretStr | None,
+    canonical_reference_model: str | None,
+    evals: tuple[EvalName, ...] | None,
+    dataset_options: DatasetResolutionOptions,
+) -> Stage1RunConfig:
+    return Stage1RunConfig(
+        base_url=read_string(namespace, "base_url"),
+        model=read_string(namespace, "model"),
+        output_dir=read_path(namespace, "output_dir"),
+        profile=_read_profile(namespace),
+        reference_model=canonical_reference_model,
+        api_key=api_key,
+        bundle_dir=read_optional_path(namespace, "bundle_dir"),
+        evals=evals,
+        dataset_options=dataset_options,
+        skip_unavailable_evals=read_boolean(namespace, "skip_unavailable_evals"),
+        concurrency=read_integer(namespace, "concurrency"),
+        max_tasks=read_optional_integer(namespace, "max_tasks"),
+        max_output_tokens=read_optional_integer(namespace, "max_output_tokens"),
+        temperature=read_optional_number(namespace, "temperature"),
+        timeout_seconds=read_number(namespace, "timeout_seconds"),
+        resume=read_boolean(namespace, "resume"),
+    )
+
+
+def _run_stage1_pipeline(
+    namespace: argparse.Namespace,
+    *,
+    stage1_config: Stage1RunConfig,
+    stage0_report: Stage0Report | None,
+    stage1_ref: Stage1ReferenceBundle | None,
+    judge_config: JudgeConfig | None,
+    clear_stage0_on_no_resume: bool,
+) -> int:
+    output_dir = stage1_config.output_dir
+    if not stage1_config.resume:
+        clear_stage1_artifacts(output_dir, clear_stage0=clear_stage0_on_no_resume)
+
+    bank, http_responses = asyncio.run(run_stage1_generation(stage1_config))
+    tb_responses, tb_grades, tb_skipped_reason = _run_terminalbench_if_scheduled(
+        namespace,
+        bank=bank,
+        base_url=stage1_config.base_url,
+        model=stage1_config.model,
+        output_dir=output_dir,
+        api_key=stage1_config.api_key,
+        resume=stage1_config.resume,
+        skip_unavailable_evals=stage1_config.skip_unavailable_evals,
+    )
+    if tb_responses:
+        recorded_by_id = {
+            record.attempt_id: record for record in load_recorded_responses(output_dir / RESPONSES_FILENAME)
+        }
+        responses = tuple(
+            recorded_by_id[record.attempt_id]
+            for record in (*http_responses, *tb_responses)
+            if record.attempt_id in recorded_by_id
+        )
+    else:
+        responses = http_responses
+
+    hle_grades: tuple[HleJudgeGrade, ...] = ()
+    omni_grades: tuple[OmniscienceJudgeGrade, ...] = ()
+    if judge_config is not None:
+        hle_grades, omni_grades = asyncio.run(
+            judge_stage1_responses(
+                judge_config,
+                responses=responses,
+                hle_tasks=bank.hle_by_id(),
+                omniscience_tasks=bank.omniscience_by_id(),
+                output_dir=output_dir,
+            )
+        )
+    elif stage1_config.resume:
+        hle_grades = load_hle_grades(output_dir / HLE_GRADES_FILENAME)
+        omni_grades = load_omniscience_grades(output_dir / OMNISCIENCE_GRADES_FILENAME)
+
+    report, submission = score_accuracy_run(
+        bank=bank,
+        candidate_model=stage1_config.model,
+        responses=responses,
+        stage0_report=stage0_report,
+        stage1_ref=stage1_ref,
+        hle_grades=hle_grades,
+        omniscience_grades=omni_grades,
+        terminalbench_grades=tb_grades,
+        judge_model=None if judge_config is None else judge_config.model,
+    )
+    report_path, submission_path = write_scoring_artifacts(output_dir, report, submission)
+    artifacts: JsonObject = {
+        "responses": str(output_dir / RESPONSES_FILENAME),
+        "accuracy_report": str(report_path),
+        "accuracy_submission": str(submission_path),
+    }
+    if stage0_report is not None:
+        artifacts["stage0_report"] = str(output_dir / STAGE0_REPORT_FILENAME)
+        artifacts["stage0_positions"] = str(output_dir / STAGE0_POSITIONS_FILENAME)
+    if tb_grades:
+        artifacts["terminalbench_grades"] = str(output_dir / TERMINALBENCH_GRADES_FILENAME)
+    skipped_evals: dict[str, str] = {str(key): value for key, value in bank.skipped_evals.items()}
+    if tb_skipped_reason is not None:
+        skipped_evals["terminalbench_v2_1"] = tb_skipped_reason
+
+    output: JsonObject = {"report": normalize_json_object(report.model_dump(mode="json")), "artifacts": artifacts}
+    if skipped_evals:
+        output["skipped_evals"] = {key: value for key, value in skipped_evals.items()}
+    print_json(output)
+    return 0
 
 
 def _list_refs_command(namespace: argparse.Namespace) -> int:
@@ -213,20 +367,11 @@ def _list_refs_command(namespace: argparse.Namespace) -> int:
 
 def _stage0_command(namespace: argparse.Namespace) -> int:
     output_dir = read_path(namespace, "output_dir")
-    config = Stage0ProbeConfig(
-        base_url=read_string(namespace, "base_url"),
-        model=read_string(namespace, "model"),
-        reference_model_id=read_string(namespace, "reference_model"),
+    config = _build_stage0_config(
+        namespace,
+        reference_model=read_string(namespace, "reference_model"),
+        concurrency_field="concurrency",
         api_key=read_api_key(namespace),
-        bundle_dir=read_optional_path(namespace, "bundle_dir"),
-        output_dir=output_dir,
-        top_k=read_integer(namespace, "top_k"),
-        concurrency=read_integer(namespace, "concurrency"),
-        timeout_seconds=read_number(namespace, "timeout_seconds"),
-        prompt_cache=read_boolean(namespace, "prompt_cache"),
-        check_self_repeat=read_boolean(namespace, "check_self_repeat"),
-        auto_self_repeat_on_red=read_boolean(namespace, "auto_self_repeat_on_red"),
-        max_docs=read_optional_integer(namespace, "max_docs"),
     )
     report, _ = run_stage0_probe(config)
     print_json(
@@ -242,224 +387,100 @@ def _stage0_command(namespace: argparse.Namespace) -> int:
 
 
 def _stage1_command(namespace: argparse.Namespace) -> int:
-    output_dir = read_path(namespace, "output_dir")
     bundle_dir = read_optional_path(namespace, "bundle_dir")
-    base_url = read_string(namespace, "base_url")
     profile = _read_profile(namespace)
-    model = read_string(namespace, "model")
     api_key = read_api_key(namespace)
     reference_model = read_optional_string(namespace, "reference_model")
-    resume = read_boolean(namespace, "resume")
-    skip_unavailable = read_boolean(namespace, "skip_unavailable_evals")
+    evals = _read_optional_evals(namespace)
+    dataset_options = _read_dataset_options(namespace)
     judge_config = _read_optional_judge_config(namespace)
+
+    manifest = load_manifest(bundle_dir, verify_checksums=False)
+    _validate_evals_for_profile(manifest, profile, evals)
     stage1_ref = (
-        load_stage1_reference(reference_model, bundle_dir, verify_checksums=True)
+        load_stage1_reference(reference_model, bundle_dir, verify_checksums=True, manifest=manifest)
         if reference_model is not None
         else None
     )
-
-    config = Stage1RunConfig(
-        base_url=base_url,
-        model=model,
-        output_dir=output_dir,
-        profile=profile,
-        reference_model=reference_model,
-        api_key=api_key,
-        bundle_dir=bundle_dir,
-        evals=_read_optional_evals(namespace),
-        dataset_options=_read_dataset_options(namespace),
-        skip_unavailable_evals=skip_unavailable,
-        concurrency=read_integer(namespace, "concurrency"),
-        max_tasks=read_optional_integer(namespace, "max_tasks"),
-        max_output_tokens=read_optional_integer(namespace, "max_output_tokens"),
-        temperature=read_optional_number(namespace, "temperature"),
-        timeout_seconds=read_number(namespace, "timeout_seconds"),
-        resume=resume,
-    )
-    bank, http_responses = asyncio.run(run_stage1_generation(config))
-    tb_responses, tb_grades = _run_terminalbench_if_scheduled(
+    stage1_config = _build_stage1_config(
         namespace,
-        bank=bank,
-        base_url=base_url,
-        model=model,
-        output_dir=output_dir,
         api_key=api_key,
-        resume=resume,
-        skip_unavailable_evals=skip_unavailable,
+        canonical_reference_model=None if stage1_ref is None else stage1_ref.model_id,
+        evals=evals,
+        dataset_options=dataset_options,
     )
-    responses = (*http_responses, *tb_responses) if tb_responses else http_responses
-
-    hle_grades: tuple[HleJudgeGrade, ...] = ()
-    omni_grades: tuple[OmniscienceJudgeGrade, ...] = ()
-    if judge_config is not None:
-        hle_grades, omni_grades = asyncio.run(
-            judge_stage1_responses(
-                judge_config,
-                responses=responses,
-                hle_tasks=bank.hle_by_id(),
-                omniscience_tasks=bank.omniscience_by_id(),
-                output_dir=output_dir,
-            )
-        )
-
-    report, submission = score_accuracy_run(
-        bank=bank,
-        candidate_model=model,
-        responses=responses,
+    return _run_stage1_pipeline(
+        namespace,
+        stage1_config=stage1_config,
+        stage0_report=None,
         stage1_ref=stage1_ref,
-        hle_grades=hle_grades,
-        omniscience_grades=omni_grades,
-        terminalbench_grades=tb_grades,
-        judge_model=None if judge_config is None else judge_config.model,
+        judge_config=judge_config,
+        clear_stage0_on_no_resume=True,
     )
-    report_path, submission_path = write_scoring_artifacts(output_dir, report, submission)
-    artifacts: JsonObject = {
-        "responses": str(output_dir / RESPONSES_FILENAME),
-        "accuracy_report": str(report_path),
-        "accuracy_submission": str(submission_path),
-    }
-    if tb_grades:
-        artifacts["terminalbench_grades"] = str(output_dir / TERMINALBENCH_GRADES_FILENAME)
-    output: JsonObject = {
-        "report": normalize_json_object(report.model_dump(mode="json")),
-        "artifacts": artifacts,
-    }
-    if bank.skipped_evals:
-        output["skipped_evals"] = {str(key): value for key, value in bank.skipped_evals.items()}
-    print_json(output)
-    return 0
 
 
 def _run_command(namespace: argparse.Namespace) -> int:
     output_dir = read_path(namespace, "output_dir")
     bundle_dir = read_optional_path(namespace, "bundle_dir")
-    base_url = read_string(namespace, "base_url")
-    model = read_string(namespace, "model")
-    api_key = read_api_key(namespace)
     profile = _read_profile(namespace)
+    api_key = read_api_key(namespace)
     reference_model = read_optional_string(namespace, "reference_model")
     skip_stage0 = read_boolean(namespace, "skip_stage0")
-    resume = read_boolean(namespace, "resume")
-    skip_unavailable = read_boolean(namespace, "skip_unavailable_evals")
+    evals = _read_optional_evals(namespace)
+    dataset_options = _read_dataset_options(namespace)
     judge_config = _read_optional_judge_config(namespace)
 
-    if resume:
-        validate_stage1_resume(
-            output_dir,
-            model=model,
-            profile=profile,
-            reference_model=reference_model,
-        )
-
-    stage0_report: Stage0Report | None = None
-    if not skip_stage0 and reference_model is not None:
-        stage0_config = Stage0ProbeConfig(
-            base_url=base_url,
-            model=model,
-            reference_model_id=reference_model,
-            api_key=api_key,
-            bundle_dir=bundle_dir,
-            output_dir=output_dir,
-            top_k=read_integer(namespace, "top_k"),
-            concurrency=read_integer(namespace, "stage0_concurrency"),
-            timeout_seconds=read_number(namespace, "timeout_seconds"),
-            prompt_cache=read_boolean(namespace, "prompt_cache"),
-            check_self_repeat=read_boolean(namespace, "check_self_repeat"),
-            auto_self_repeat_on_red=read_boolean(namespace, "auto_self_repeat_on_red"),
-            max_docs=read_optional_integer(namespace, "max_docs"),
-        )
-        stage0_report, _ = run_stage0_probe(stage0_config)
-    elif not skip_stage0 and reference_model is None:
+    if not skip_stage0 and reference_model is None:
         raise ValueError("pass --reference-model <id> for Stage 0 or --skip-stage0 to run Stage 1 only")
 
+    manifest = load_manifest(bundle_dir, verify_checksums=False)
+    _validate_evals_for_profile(manifest, profile, evals)
     stage1_ref = (
-        load_stage1_reference(reference_model, bundle_dir, verify_checksums=True)
+        load_stage1_reference(reference_model, bundle_dir, verify_checksums=True, manifest=manifest)
         if reference_model is not None
         else None
     )
-
-    stage1_config = Stage1RunConfig(
-        base_url=base_url,
-        model=model,
-        output_dir=output_dir,
-        profile=profile,
-        reference_model=reference_model,
-        api_key=api_key,
-        bundle_dir=bundle_dir,
-        evals=_read_optional_evals(namespace),
-        dataset_options=_read_dataset_options(namespace),
-        skip_unavailable_evals=skip_unavailable,
-        concurrency=read_integer(namespace, "concurrency"),
-        max_tasks=read_optional_integer(namespace, "max_tasks"),
-        max_output_tokens=read_optional_integer(namespace, "max_output_tokens"),
-        temperature=read_optional_number(namespace, "temperature"),
-        timeout_seconds=read_number(namespace, "timeout_seconds"),
-        resume=resume,
-    )
-    bank, http_responses = asyncio.run(run_stage1_generation(stage1_config))
-    tb_responses, tb_grades = _run_terminalbench_if_scheduled(
+    canonical_ref = None if stage1_ref is None else stage1_ref.model_id
+    stage1_config = _build_stage1_config(
         namespace,
-        bank=bank,
-        base_url=base_url,
-        model=model,
-        output_dir=output_dir,
         api_key=api_key,
-        resume=resume,
-        skip_unavailable_evals=skip_unavailable,
+        canonical_reference_model=canonical_ref,
+        evals=evals,
+        dataset_options=dataset_options,
     )
-    if tb_responses:
-        # Preserve merged responses in scheduled order, including any previously resumed records.
-        recorded_by_id = {
-            record.attempt_id: record for record in load_recorded_responses(output_dir / RESPONSES_FILENAME)
-        }
-        responses = tuple(
-            recorded_by_id[record.attempt_id]
-            for record in (*http_responses, *tb_responses)
-            if record.attempt_id in recorded_by_id
-        )
-    else:
-        responses = http_responses
 
-    hle_grades: tuple[HleJudgeGrade, ...] = ()
-    omni_grades: tuple[OmniscienceJudgeGrade, ...] = ()
-    if judge_config is not None:
-        hle_grades, omni_grades = asyncio.run(
-            judge_stage1_responses(
-                judge_config,
-                responses=responses,
-                hle_tasks=bank.hle_by_id(),
-                omniscience_tasks=bank.omniscience_by_id(),
-                output_dir=output_dir,
-            )
+    stage0_config: Stage0ProbeConfig | None = None
+    if not skip_stage0 and reference_model is not None:
+        stage0_config = _build_stage0_config(
+            namespace,
+            reference_model=canonical_ref or reference_model,
+            concurrency_field="stage0_concurrency",
+            api_key=api_key,
         )
 
-    report, submission = score_accuracy_run(
-        bank=bank,
-        candidate_model=model,
-        responses=responses,
+    if stage1_config.resume:
+        validate_stage1_resume(
+            output_dir,
+            model=stage1_config.model,
+            profile=stage1_config.profile,
+            bank_name=manifest.bank_name,
+            reference_model=canonical_ref,
+            temperature=stage1_config.temperature,
+            max_output_tokens=stage1_config.max_output_tokens,
+        )
+
+    stage0_report: Stage0Report | None = None
+    if stage0_config is not None:
+        stage0_report, _ = run_stage0_probe(stage0_config)
+
+    return _run_stage1_pipeline(
+        namespace,
+        stage1_config=stage1_config,
         stage0_report=stage0_report,
         stage1_ref=stage1_ref,
-        hle_grades=hle_grades,
-        omniscience_grades=omni_grades,
-        terminalbench_grades=tb_grades,
-        judge_model=None if judge_config is None else judge_config.model,
+        judge_config=judge_config,
+        clear_stage0_on_no_resume=skip_stage0,
     )
-    report_path, submission_path = write_scoring_artifacts(output_dir, report, submission)
-    artifacts: JsonObject = {
-        "responses": str(output_dir / RESPONSES_FILENAME),
-        "accuracy_report": str(report_path),
-        "accuracy_submission": str(submission_path),
-    }
-    if stage0_report is not None:
-        artifacts["stage0_report"] = str(output_dir / STAGE0_REPORT_FILENAME)
-        artifacts["stage0_positions"] = str(output_dir / STAGE0_POSITIONS_FILENAME)
-    if tb_grades:
-        artifacts["terminalbench_grades"] = str(output_dir / TERMINALBENCH_GRADES_FILENAME)
-    output: JsonObject = {"report": normalize_json_object(report.model_dump(mode="json")), "artifacts": artifacts}
-    if bank.skipped_evals:
-        output["skipped_evals"] = {str(key): value for key, value in bank.skipped_evals.items()}
-    print_json(output)
-    return 0
 
 
 def _score_command(namespace: argparse.Namespace) -> int:
@@ -471,38 +492,38 @@ def _score_command(namespace: argparse.Namespace) -> int:
     dataset_options = _read_dataset_options(namespace)
     skip_unavailable = read_boolean(namespace, "skip_unavailable_evals")
 
-    bank, candidate_model, responses, stage0_report, stage1_ref, hle_grades, omni_grades, tb_grades = (
-        load_directory_inputs(
-            output_dir,
-            bundle_dir=bundle_dir,
-            profile_override=profile_override,
-            reference_model_override=reference_model_override,
-            dataset_options=dataset_options,
-            require_prompts=judge_config is not None,
-            skip_unavailable_evals=skip_unavailable,
-        )
+    inputs = load_directory_inputs(
+        output_dir,
+        bundle_dir=bundle_dir,
+        profile_override=profile_override,
+        reference_model_override=reference_model_override,
+        dataset_options=dataset_options,
+        require_prompts=judge_config is not None,
+        skip_unavailable_evals=skip_unavailable,
     )
 
+    hle_grades = inputs.hle_grades
+    omni_grades = inputs.omniscience_grades
     if judge_config is not None:
         hle_grades, omni_grades = asyncio.run(
             judge_stage1_responses(
                 judge_config,
-                responses=responses,
-                hle_tasks=bank.hle_by_id(),
-                omniscience_tasks=bank.omniscience_by_id(),
+                responses=inputs.responses,
+                hle_tasks=inputs.bank.hle_by_id(),
+                omniscience_tasks=inputs.bank.omniscience_by_id(),
                 output_dir=output_dir,
             )
         )
 
     report, submission = score_accuracy_run(
-        bank=bank,
-        candidate_model=candidate_model,
-        responses=responses,
-        stage0_report=stage0_report,
-        stage1_ref=stage1_ref,
+        bank=inputs.bank,
+        candidate_model=inputs.candidate_model,
+        responses=inputs.responses,
+        stage0_report=inputs.stage0_report,
+        stage1_ref=inputs.stage1_ref,
         hle_grades=hle_grades,
         omniscience_grades=omni_grades,
-        terminalbench_grades=tb_grades,
+        terminalbench_grades=inputs.terminalbench_grades,
         judge_model=None if judge_config is None else judge_config.model,
     )
     report_path, submission_path = write_scoring_artifacts(output_dir, report, submission)
