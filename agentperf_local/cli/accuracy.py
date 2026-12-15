@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 from pydantic import SecretStr
@@ -18,12 +19,17 @@ from agentperf_local.accuracy.bundle import (
 )
 from agentperf_local.accuracy.datasets import DatasetResolutionOptions
 from agentperf_local.accuracy.judge import (
+    AA_JUDGE_BASE_URL,
+    AA_JUDGE_MODEL,
+    AA_JUDGE_REASONING_EFFORT,
     HLE_GRADES_FILENAME,
+    LLM_JUDGED_EVALS,
     OMNISCIENCE_GRADES_FILENAME,
     JudgeConfig,
     judge_stage1_responses,
     load_hle_grades,
     load_omniscience_grades,
+    resolve_judge_reasoning_effort,
 )
 from agentperf_local.accuracy.models import (
     BATTERY_PROFILES,
@@ -40,6 +46,7 @@ from agentperf_local.accuracy.models import (
 )
 from agentperf_local.accuracy.scoring import (
     clear_stage1_artifacts,
+    is_unfinished_or_mangled,
     load_directory_inputs,
     score_accuracy_run,
     write_scoring_artifacts,
@@ -135,20 +142,73 @@ def _read_judge_api_key(namespace: argparse.Namespace) -> SecretStr | None:
     return secret
 
 
+def _scheduled_llm_judged_evals(
+    manifest: BatteryManifest,
+    profile: BatteryProfile,
+    evals: tuple[EvalName, ...] | None,
+) -> tuple[EvalName, ...]:
+    profile_spec = manifest.profiles.for_profile(profile)
+    selected = (
+        evals if evals is not None else tuple(name for name in EVAL_NAMES if profile_spec.eval_spec(name) is not None)
+    )
+    return tuple(name for name in selected if name in LLM_JUDGED_EVALS)
+
+
+def _unjudged_llm_evals(
+    responses: Sequence[Stage1AttemptRecord],
+    hle_grades: Sequence[HleJudgeGrade],
+    omniscience_grades: Sequence[OmniscienceJudgeGrade],
+) -> tuple[EvalName, ...]:
+    valid_hle = {grade.attempt_id for grade in hle_grades if grade.error is None}
+    valid_omni = {grade.attempt_id for grade in omniscience_grades if grade.error is None}
+    missing: list[EvalName] = []
+    if any(
+        record.eval_name == "hle" and not is_unfinished_or_mangled(record) and record.attempt_id not in valid_hle
+        for record in responses
+    ):
+        missing.append("hle")
+    if any(
+        record.eval_name == "omniscience_public"
+        and not is_unfinished_or_mangled(record)
+        and record.attempt_id not in valid_omni
+        for record in responses
+    ):
+        missing.append("omniscience_public")
+    return tuple(missing)
+
+
+def _require_judge_for_evals(judge_config: JudgeConfig | None, judged_evals: Sequence[EvalName]) -> None:
+    if judge_config is not None or not judged_evals:
+        return
+    names = ", ".join(judged_evals)
+    raise ValueError(
+        f"LLM judge flags are required when grading {names} to match Artificial Analysis methodology. "
+        "Pass --judge-base-url, --judge-model, and --judge-api-key-env "
+        f"(canonical AA judge: --judge-base-url {AA_JUDGE_BASE_URL} "
+        f"--judge-model {AA_JUDGE_MODEL} --judge-reasoning-effort {AA_JUDGE_REASONING_EFFORT} "
+        "--judge-api-key-env OPENAI_API_KEY), or restrict --evals to deterministic slices "
+        "(ifbench,bfcl_single_turn,terminalbench_v2_1)."
+    )
+
+
 def _read_optional_judge_config(namespace: argparse.Namespace) -> JudgeConfig | None:
     base_url = read_optional_string(namespace, "judge_base_url")
     model = read_optional_string(namespace, "judge_model")
+    raw_effort = read_optional_string(namespace, "judge_reasoning_effort")
     api_key = _read_judge_api_key(namespace)
     if base_url is None and model is None:
-        if api_key is not None:
-            raise ValueError("--judge-api-key-env requires --judge-base-url and --judge-model")
+        if api_key is not None or raw_effort is not None:
+            raise ValueError(
+                "--judge-api-key-env and --judge-reasoning-effort require --judge-base-url and --judge-model"
+            )
         return None
     if base_url is None or model is None:
-        raise ValueError("local LLM judging requires both --judge-base-url and --judge-model")
+        raise ValueError("LLM judging requires both --judge-base-url and --judge-model")
     return JudgeConfig(
         base_url=base_url,
         model=model,
         api_key=api_key,
+        reasoning_effort=resolve_judge_reasoning_effort(model, raw_effort),
         concurrency=read_integer(namespace, "judge_concurrency"),
         timeout_seconds=read_number(namespace, "timeout_seconds"),
     )
@@ -314,6 +374,7 @@ def _run_stage1_pipeline(
         omniscience_grades=omni_grades,
         terminalbench_grades=tb_grades,
         judge_model=None if judge_config is None else judge_config.model,
+        judge_reasoning_effort=None if judge_config is None else judge_config.reasoning_effort,
     )
     report_path, submission_path = write_scoring_artifacts(output_dir, report, submission)
     artifacts: JsonObject = {
@@ -348,6 +409,11 @@ def _list_refs_command(namespace: argparse.Namespace) -> int:
         "schema_version": manifest.schema_version,
         "public_only": manifest.public_only,
         "checksums_verified": verify,
+        "recommended_judge": {
+            "base_url": AA_JUDGE_BASE_URL,
+            "model": AA_JUDGE_MODEL,
+            "reasoning_effort": AA_JUDGE_REASONING_EFFORT,
+        },
         "profiles": {
             "standard": normalize_json_object(manifest.profiles.standard_local.model_dump(mode="json")),
             "small": normalize_json_object(manifest.profiles.small_local.model_dump(mode="json")),
@@ -397,6 +463,7 @@ def _stage1_command(namespace: argparse.Namespace) -> int:
 
     manifest = load_manifest(bundle_dir, verify_checksums=False)
     _validate_evals_for_profile(manifest, profile, evals)
+    _require_judge_for_evals(judge_config, _scheduled_llm_judged_evals(manifest, profile, evals))
     stage1_ref = (
         load_stage1_reference(reference_model, bundle_dir, verify_checksums=True, manifest=manifest)
         if reference_model is not None
@@ -435,6 +502,7 @@ def _run_command(namespace: argparse.Namespace) -> int:
 
     manifest = load_manifest(bundle_dir, verify_checksums=False)
     _validate_evals_for_profile(manifest, profile, evals)
+    _require_judge_for_evals(judge_config, _scheduled_llm_judged_evals(manifest, profile, evals))
     stage1_ref = (
         load_stage1_reference(reference_model, bundle_dir, verify_checksums=True, manifest=manifest)
         if reference_model is not None
@@ -504,6 +572,7 @@ def _score_command(namespace: argparse.Namespace) -> int:
 
     hle_grades = inputs.hle_grades
     omni_grades = inputs.omniscience_grades
+    _require_judge_for_evals(judge_config, _unjudged_llm_evals(inputs.responses, hle_grades, omni_grades))
     if judge_config is not None:
         hle_grades, omni_grades = asyncio.run(
             judge_stage1_responses(
@@ -525,6 +594,7 @@ def _score_command(namespace: argparse.Namespace) -> int:
         omniscience_grades=omni_grades,
         terminalbench_grades=inputs.terminalbench_grades,
         judge_model=None if judge_config is None else judge_config.model,
+        judge_reasoning_effort=None if judge_config is None else judge_config.reasoning_effort,
     )
     report_path, submission_path = write_scoring_artifacts(output_dir, report, submission)
     print_json(

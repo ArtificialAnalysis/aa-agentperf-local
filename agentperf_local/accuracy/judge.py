@@ -1,4 +1,4 @@
-"""Optional OpenAI-compatible LLM judge for HLE and Public Omniscience."""
+"""OpenAI-compatible LLM judge for HLE and Public Omniscience (canonical AA judge: gpt-5.6-luna)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from pydantic import BaseModel, SecretStr, model_validator
 
 from agentperf_local.accuracy._io import append_jsonl_record, load_jsonl_by_attempt_id
 from agentperf_local.accuracy.models import (
+    EvalName,
     HleJudgeGrade,
     HleTask,
     OmniscienceGradeLabel,
@@ -33,6 +34,11 @@ from agentperf_local.common.json_types import JsonObject, normalize_json_object
 
 HLE_GRADES_FILENAME = "hle_judge_grades.jsonl"
 OMNISCIENCE_GRADES_FILENAME = "omniscience_judge_grades.jsonl"
+AA_JUDGE_BASE_URL = "https://api.openai.com/v1"
+AA_JUDGE_MODEL = "gpt-5.6-luna"
+AA_JUDGE_REASONING_EFFORT = "medium"
+JUDGE_REASONING_EFFORTS: tuple[str, ...] = ("low", "medium", "high", "none")
+LLM_JUDGED_EVALS: frozenset[EvalName] = frozenset(("hle", "omniscience_public"))
 DEFAULT_JUDGE_CONCURRENCY = 8
 DEFAULT_JUDGE_TIMEOUT_SECONDS = 120.0
 DEFAULT_JUDGE_MAX_RETRIES = 3
@@ -202,12 +208,36 @@ _OMNI_GRADE_LABELS: dict[OmniscienceGradeLetter, OmniscienceGradeLabel] = {
 _OMNI_LETTER_MAP: dict[str, OmniscienceGradeLetter] = {"A": "A", "B": "B", "C": "C", "D": "D"}
 
 
+def _model_leaf_name(model: str) -> str:
+    return model.strip().rsplit("/", 1)[-1].lower()
+
+
+def resolve_judge_reasoning_effort(model: str, explicit_effort: str | None) -> str | None:
+    """Resolve the reasoning_effort sent to the LLM judge."""
+    if explicit_effort is not None:
+        normalized = explicit_effort.strip().lower()
+        if normalized == "none":
+            return None
+        if normalized not in {"low", "medium", "high"}:
+            raise ValueError("--judge-reasoning-effort must be one of: low, medium, high, none")
+        return normalized
+    if _model_leaf_name(model) == AA_JUDGE_MODEL:
+        return AA_JUDGE_REASONING_EFFORT
+    return None
+
+
+def is_canonical_aa_judge(model: str, reasoning_effort: str | None) -> bool:
+    """Return True when the judge matches Artificial Analysis's canonical HLE/Omniscience grader."""
+    return _model_leaf_name(model) == AA_JUDGE_MODEL and reasoning_effort == AA_JUDGE_REASONING_EFFORT
+
+
 class JudgeConfig(BaseModel, frozen=True):
-    """Configure optional local LLM judging for HLE and Public Omniscience."""
+    """Configure LLM judging for HLE and Public Omniscience."""
 
     base_url: str
     model: str
     api_key: SecretStr | None = None
+    reasoning_effort: str | None = None
     concurrency: int = DEFAULT_JUDGE_CONCURRENCY
     timeout_seconds: float = DEFAULT_JUDGE_TIMEOUT_SECONDS
     max_retries: int = DEFAULT_JUDGE_MAX_RETRIES
@@ -217,6 +247,8 @@ class JudgeConfig(BaseModel, frozen=True):
         normalized = normalize_base_url(self.base_url)
         if self.api_key is not None and url_is_cleartext_remote(normalized):
             raise ValueError("refusing to send a judge API key over cleartext HTTP to a non-loopback host")
+        if self.reasoning_effort is not None and self.reasoning_effort not in {"low", "medium", "high"}:
+            raise ValueError("judge reasoning_effort must be one of: low, medium, high")
         if self.concurrency < 1:
             raise ValueError("judge concurrency must be at least 1")
         if self.timeout_seconds <= 0.0:
@@ -235,8 +267,10 @@ def _truncate_for_judge(text: str, max_chars: int = _MAX_JUDGE_RESPONSE_CHARS) -
 
 
 def _model_disallows_temperature(model: str) -> bool:
-    leaf = model.strip().rsplit("/", 1)[-1].lower()
-    return any(leaf == prefix or leaf.startswith(f"{prefix}-") for prefix in _NO_TEMPERATURE_MODEL_PREFIXES)
+    leaf = _model_leaf_name(model)
+    return any(
+        leaf == prefix or leaf.startswith((f"{prefix}-", f"{prefix}.")) for prefix in _NO_TEMPERATURE_MODEL_PREFIXES
+    )
 
 
 def parse_omniscience_grade_letter(response_text: str) -> OmniscienceGradeLetter | None:
@@ -346,6 +380,7 @@ class _JudgeClient:
     normalized_url: str
     headers: dict[str, str]
     include_temperature: bool = True
+    include_reasoning_effort: bool = True
 
     async def complete_text(self, client: httpx.AsyncClient, prompt: str) -> str:
         body: JsonObject = {
@@ -355,9 +390,12 @@ class _JudgeClient:
         }
         if self.include_temperature:
             body["temperature"] = 0
+        if self.include_reasoning_effort and self.config.reasoning_effort is not None:
+            body["reasoning_effort"] = self.config.reasoning_effort
         url = f"{self.normalized_url}/chat/completions"
         last_error = "unknown error"
         retried_without_temp = False
+        retried_without_effort = False
         for retry in range(self.config.max_retries):
             try:
                 response = await client.post(url, json=body, headers=self.headers)
@@ -375,6 +413,16 @@ class _JudgeClient:
                 del body["temperature"]
                 self.include_temperature = False
                 retried_without_temp = True
+                continue
+            if (
+                response.status_code == 400
+                and "reasoning_effort" in body
+                and not retried_without_effort
+                and "reasoning_effort" in response.text.lower()
+            ):
+                del body["reasoning_effort"]
+                self.include_reasoning_effort = False
+                retried_without_effort = True
                 continue
             if response.status_code in _RETRYABLE_STATUS_CODES:
                 last_error = f"HTTP {response.status_code}: {response.text[:200]}"

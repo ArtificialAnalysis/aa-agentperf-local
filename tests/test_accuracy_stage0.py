@@ -172,6 +172,11 @@ def test_list_refs_verifies_bundled_manifest_and_checksums(capsys: pytest.Captur
     assert output["public_only"] is True
     assert output["checksums_verified"] is True
     assert output["verified_files"] == 13
+    assert output["recommended_judge"] == {
+        "base_url": "https://api.openai.com/v1",
+        "model": "gpt-5.6-luna",
+        "reasoning_effort": "medium",
+    }
     assert output["profiles"]["standard"]["hle"]["distribution"] == "huggingface"
     assert output["profiles"]["standard"]["hle"]["source_repo"] == "cais/hle"
     assert output["profiles"]["standard"]["omniscience_public"]["distribution"] == "huggingface"

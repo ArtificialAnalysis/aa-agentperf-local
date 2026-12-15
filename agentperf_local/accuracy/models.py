@@ -818,6 +818,8 @@ class AccuracyReport(BaseModel, frozen=True):
     omniscience: OmniscienceSummary
     terminalbench: TerminalBenchSummary
     judge_model: str | None = None
+    judge_reasoning_effort: str | None = None
+    canonical_judge_match: bool | None = None
     pending_server_judging: bool
     created_utc: str
 

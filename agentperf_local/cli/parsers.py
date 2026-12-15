@@ -6,7 +6,13 @@ import argparse
 
 from agentperf_local import __version__
 from agentperf_local.accuracy.datasets import DEFAULT_HF_TOKEN_ENV, DEFAULT_OMNISCIENCE_REPO
-from agentperf_local.accuracy.judge import DEFAULT_JUDGE_CONCURRENCY
+from agentperf_local.accuracy.judge import (
+    AA_JUDGE_BASE_URL,
+    AA_JUDGE_MODEL,
+    AA_JUDGE_REASONING_EFFORT,
+    DEFAULT_JUDGE_CONCURRENCY,
+    JUDGE_REASONING_EFFORTS,
+)
 from agentperf_local.accuracy.models import BATTERY_PROFILES
 from agentperf_local.accuracy.stage0 import (
     DEFAULT_STAGE0_CONCURRENCY,
@@ -439,13 +445,36 @@ def _add_accuracy_bundle_flag(parser: argparse.ArgumentParser) -> None:
 
 
 def _add_accuracy_judge_flags(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--judge-base-url", default=None, help="optional OpenAI-compatible LLM judge API base URL")
-    parser.add_argument("--judge-model", default=None, help="optional LLM judge model identifier")
+    parser.add_argument(
+        "--judge-base-url",
+        default=None,
+        help=(
+            "OpenAI-compatible LLM judge API base URL (required for HLE and Public Omniscience; "
+            f"canonical AA judge endpoint: {AA_JUDGE_BASE_URL})"
+        ),
+    )
+    parser.add_argument(
+        "--judge-model",
+        default=None,
+        help=(
+            "LLM judge model identifier (required for HLE and Public Omniscience; "
+            f"canonical AA judge: {AA_JUDGE_MODEL})"
+        ),
+    )
+    parser.add_argument(
+        "--judge-reasoning-effort",
+        choices=JUDGE_REASONING_EFFORTS,
+        default=None,
+        help=(
+            "reasoning_effort passed to the LLM judge "
+            f"(defaults to {AA_JUDGE_REASONING_EFFORT} for {AA_JUDGE_MODEL}; pass none to omit)"
+        ),
+    )
     parser.add_argument(
         "--judge-api-key-env",
         metavar="NAME",
         default=None,
-        help="environment variable holding the optional LLM judge API key",
+        help="environment variable holding the LLM judge API key (e.g. OPENAI_API_KEY)",
     )
     parser.add_argument(
         "--judge-concurrency",
@@ -700,7 +729,7 @@ def _add_accuracy_parser(subparsers: argparse._SubParsersAction[argparse.Argumen
 
     score = accuracy_sub.add_parser(
         "score",
-        help="re-score an accuracy output directory and optionally run a local LLM judge",
+        help="re-score an accuracy output directory (requires judge flags if HLE/Omniscience attempts are unjudged)",
     )
     score.add_argument("output_dir", type=nonempty_path, help="accuracy output directory containing responses.jsonl")
     _add_accuracy_bundle_flag(score)
@@ -721,7 +750,7 @@ def _add_accuracy_parser(subparsers: argparse._SubParsersAction[argparse.Argumen
         "--timeout-seconds",
         type=float,
         default=DEFAULT_STAGE1_TIMEOUT_SECONDS,
-        help="per-request HTTP timeout for optional LLM judging",
+        help="per-request HTTP timeout for LLM judging",
     )
 
 

@@ -334,7 +334,9 @@ class _MockOpenAIState:
     completion_requests: int = 0
     judge_requests: int = 0
     auth_headers: list[str] = field(default_factory=list)
+    judge_bodies: list[dict[str, object]] = field(default_factory=list)
     fail_after_n_chats: int | None = None
+    reject_reasoning_effort: bool = False
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -344,6 +346,7 @@ def _mock_openai_server(
     reference_model: str = "qwen3.8-27b",
     max_docs: int = 1,
     fail_after_n_chats: int | None = None,
+    reject_reasoning_effort: bool = False,
 ) -> Iterator[tuple[str, _MockOpenAIState]]:
     bundle = load_stage0_reference(reference_model)
     prefixes = bundle.prefixes[:max_docs]
@@ -353,7 +356,10 @@ def _mock_openai_server(
         for prefix in prefixes
         for char_offset, token_index in prefix.cuts
     }
-    state = _MockOpenAIState(fail_after_n_chats=fail_after_n_chats)
+    state = _MockOpenAIState(
+        fail_after_n_chats=fail_after_n_chats,
+        reject_reasoning_effort=reject_reasoning_effort,
+    )
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: object) -> None:
@@ -385,8 +391,12 @@ def _mock_openai_server(
                 messages = body.get("messages", [])
                 user_text = messages[-1]["content"] if messages else ""
                 if "BEGIN QUESTION" in user_text:
+                    if state.reject_reasoning_effort and "reasoning_effort" in body:
+                        self._send_json(400, {"error": "unsupported parameter: reasoning_effort"})
+                        return
                     with state.lock:
                         state.judge_requests += 1
+                        state.judge_bodies.append(body)
                         if auth is not None:
                             state.auth_headers.append(auth)
                     judge_json = json.dumps(
@@ -414,8 +424,12 @@ def _mock_openai_server(
                     return
 
                 if 'Just return the letters "A", "B", "C", or "D"' in user_text:
+                    if state.reject_reasoning_effort and "reasoning_effort" in body:
+                        self._send_json(400, {"error": "unsupported parameter: reasoning_effort"})
+                        return
                     with state.lock:
                         state.judge_requests += 1
+                        state.judge_bodies.append(body)
                         if auth is not None:
                             state.auth_headers.append(auth)
                     self._send_json(
@@ -507,7 +521,8 @@ def test_accuracy_run_stage0_stage1_submission_and_local_judge(
     monkeypatch.setenv("TEST_JUDGE_API_KEY", "judge-secret-key")
 
     with _mock_openai_server(reference_model="qwen3.8-27b", max_docs=1) as (base_url, state):
-        status = main(
+        # Missing judge flags must fail fast before issuing any candidate requests.
+        missing_judge_status = main(
             [
                 "accuracy",
                 "run",
@@ -533,10 +548,52 @@ def test_accuracy_run_stage0_stage1_submission_and_local_judge(
                 "2",
             ]
         )
+        assert missing_judge_status == 1
+        err_text = capsys.readouterr().err
+        assert "gpt-5.6-luna" in err_text
+        assert state.completion_requests == 0
+        assert state.chat_requests == 0
+
+        status = main(
+            [
+                "accuracy",
+                "run",
+                "--base-url",
+                base_url,
+                "--model",
+                "local-qwen",
+                "--reference-model",
+                "qwen3.8-27b",
+                "--output-dir",
+                str(out_dir),
+                "--profile",
+                "small",
+                "--hle-jsonl",
+                str(hle_path),
+                "--omniscience-jsonl",
+                str(omni_path),
+                "--judge-base-url",
+                base_url,
+                "--judge-model",
+                "gpt-5.6-luna",
+                "--judge-api-key-env",
+                "TEST_JUDGE_API_KEY",
+                "--max-docs",
+                "1",
+                "--max-tasks",
+                "8",
+                "--concurrency",
+                "2",
+            ]
+        )
         assert status == 0
         run_out = orjson.loads(capsys.readouterr().out)
         assert state.completion_requests == 8
         assert state.chat_requests == 8
+        assert state.judge_requests == 4
+        assert all(header == "Bearer judge-secret-key" for header in state.auth_headers)
+        assert all(body.get("reasoning_effort") == "medium" for body in state.judge_bodies)
+        assert all("temperature" not in body for body in state.judge_bodies)
 
         report = read_record(AccuracyReport, (out_dir / ACCURACY_REPORT_FILENAME).read_bytes(), "accuracy_report.json")
         submission = read_record(
@@ -549,13 +606,24 @@ def test_accuracy_run_stage0_stage1_submission_and_local_judge(
         assert report.verbosity.baseline_source == "native_reference"
         assert report.stage0 is not None
         assert report.stage0.status == "GREEN"
-        assert report.pending_server_judging is True
-        assert report.hle.status == "PENDING"
-        assert report.omniscience.status == "PENDING"
+        assert report.pending_server_judging is False
+        assert report.judge_model == "gpt-5.6-luna"
+        assert report.judge_reasoning_effort == "medium"
+        assert report.canonical_judge_match is True
+        assert report.reasoning is not None
+        assert report.reasoning.matched_items == 4
         assert report.ifbench.graded_attempts == 2
         assert report.bfcl.graded_attempts == 2
+        assert report.hle.graded_attempts == 2
+        assert report.hle.pass_rate == pytest.approx(1.0)
+        assert report.omniscience.graded_attempts == 2
+        assert report.omniscience.accuracy == pytest.approx(1.0)
+        assert report.omniscience.hallucination_rate == pytest.approx(0.0)
+        assert report.omniscience.omniscience_index == pytest.approx(100.0)
         assert submission.public_only is True
         assert len(submission.responses) == 8
+        assert len(submission.hle_grades) == 2
+        assert len(submission.omniscience_grades) == 2
         assert {r.eval_name for r in submission.responses} == {
             "ifbench",
             "bfcl_single_turn",
@@ -564,8 +632,20 @@ def test_accuracy_run_stage0_stage1_submission_and_local_judge(
         }
         assert any(r.reasoning_text == "Checked prompt carefully." for r in submission.responses)
 
-        # Re-score the same directory with the local LLM judge enabled.
-        score_status = main(
+        # Offline re-scoring succeeds without judge flags when judge grades are already on disk.
+        offline_score_status = main(["accuracy", "score", str(out_dir)])
+        assert offline_score_status == 0
+        capsys.readouterr()
+        assert state.judge_requests == 4
+
+        # Removing judge grades causes `score` without judge flags to fail fast.
+        (out_dir / "hle_judge_grades.jsonl").unlink()
+        unjudged_score_status = main(["accuracy", "score", str(out_dir)])
+        assert unjudged_score_status == 1
+        assert "gpt-5.6-luna" in capsys.readouterr().err
+
+        # Re-scoring with a non-canonical judge re-grades missing HLE attempts and marks canonical_judge_match=False.
+        rejudge_status = main(
             [
                 "accuracy",
                 "score",
@@ -582,34 +662,63 @@ def test_accuracy_run_stage0_stage1_submission_and_local_judge(
                 "TEST_JUDGE_API_KEY",
             ]
         )
-        assert score_status == 0
+        assert rejudge_status == 0
         capsys.readouterr()
 
-    judged_report = read_record(
+    rejudged_report = read_record(
         AccuracyReport,
         (out_dir / ACCURACY_REPORT_FILENAME).read_bytes(),
         "accuracy_report.json",
     )
-    judged_submission = read_record(
-        AccuracySubmissionBundle,
-        (out_dir / ACCURACY_SUBMISSION_FILENAME).read_bytes(),
-        "accuracy_submission.json",
-    )
-    assert state.judge_requests == 4
-    assert all(header == "Bearer judge-secret-key" for header in state.auth_headers)
-    assert judged_report.pending_server_judging is False
-    assert judged_report.judge_model == "mock-judge"
-    assert judged_report.reference_model == "qwen3.8-27b"
-    assert judged_report.reasoning is not None
-    assert judged_report.reasoning.matched_items == 4
-    assert judged_report.hle.graded_attempts == 2
-    assert judged_report.hle.pass_rate == pytest.approx(1.0)
-    assert judged_report.omniscience.graded_attempts == 2
-    assert judged_report.omniscience.accuracy == pytest.approx(1.0)
-    assert judged_report.omniscience.hallucination_rate == pytest.approx(0.0)
-    assert judged_report.omniscience.omniscience_index == pytest.approx(100.0)
-    assert len(judged_submission.hle_grades) == 2
-    assert len(judged_submission.omniscience_grades) == 2
+    assert rejudged_report.judge_model == "mock-judge"
+    assert rejudged_report.canonical_judge_match is False
+    assert rejudged_report.pending_server_judging is False
+
+
+def test_judge_strips_unsupported_reasoning_effort_on_400(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    hle_path = _write_local_hle_jsonl(tmp_path / "hle.jsonl")
+    out_dir = tmp_path / "effort-fallback"
+    monkeypatch.setenv("TEST_JUDGE_API_KEY", "judge-secret-key")
+
+    with _mock_openai_server(reject_reasoning_effort=True) as (base_url, state):
+        status = main(
+            [
+                "accuracy",
+                "stage1",
+                "--base-url",
+                base_url,
+                "--model",
+                "local-qwen",
+                "--output-dir",
+                str(out_dir),
+                "--profile",
+                "small",
+                "--evals",
+                "hle",
+                "--hle-jsonl",
+                str(hle_path),
+                "--judge-base-url",
+                base_url,
+                "--judge-model",
+                "gpt-5.6-luna",
+                "--judge-reasoning-effort",
+                "high",
+                "--judge-api-key-env",
+                "TEST_JUDGE_API_KEY",
+                "--max-tasks",
+                "2",
+                "--concurrency",
+                "1",
+            ]
+        )
+        assert status == 0
+        capsys.readouterr()
+        assert state.judge_requests == 2
+        assert all("reasoning_effort" not in body for body in state.judge_bodies)
 
 
 def test_stage1_resumes_from_partial_checkpoint(

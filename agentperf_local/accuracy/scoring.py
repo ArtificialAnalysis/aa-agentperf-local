@@ -25,8 +25,10 @@ from agentperf_local.accuracy.judge import (
     HLE_GRADES_FILENAME,
     OMNISCIENCE_GRADES_FILENAME,
     OMNISCIENCE_METRIC_MULTIPLIER,
+    is_canonical_aa_judge,
     load_hle_grades,
     load_omniscience_grades,
+    resolve_judge_reasoning_effort,
 )
 from agentperf_local.accuracy.models import (
     AccuracyReport,
@@ -863,6 +865,7 @@ def score_accuracy_run(
     omniscience_grades: Sequence[OmniscienceJudgeGrade] = (),
     terminalbench_grades: Sequence[TerminalBenchGrade] = (),
     judge_model: str | None = None,
+    judge_reasoning_effort: str | None = None,
 ) -> tuple[AccuracyReport, AccuracySubmissionBundle]:
     """Run local deterministic graders, apply gating rules, and build the submission bundle."""
     ifbench_by_id = bank.ifbench_by_id()
@@ -997,6 +1000,18 @@ def score_accuracy_run(
             resolved_judge_model = hle_grades[0].judge_model
         elif omniscience_grades:
             resolved_judge_model = omniscience_grades[0].judge_model
+    resolved_judge_effort = (
+        judge_reasoning_effort
+        if judge_reasoning_effort is not None
+        else (
+            resolve_judge_reasoning_effort(resolved_judge_model, None)
+            if resolved_judge_model is not None and judge_model is None
+            else None
+        )
+    )
+    canonical_judge_match = (
+        is_canonical_aa_judge(resolved_judge_model, resolved_judge_effort) if resolved_judge_model is not None else None
+    )
     resolved_reference_model = (
         stage1_ref.model_id
         if stage1_ref is not None
@@ -1021,6 +1036,8 @@ def score_accuracy_run(
         omniscience=omni_summary,
         terminalbench=tb_summary,
         judge_model=resolved_judge_model,
+        judge_reasoning_effort=resolved_judge_effort,
+        canonical_judge_match=canonical_judge_match,
         pending_server_judging=pending_server_judging,
         created_utc=now_utc,
     )

@@ -184,18 +184,28 @@ preserves accuracy relative to a bundled native BF16 reference:
   Terminal-Bench 2.1 coding tasks via Harbor and Docker. The `small` profile
   runs 190 HTTP-only attempts with no Docker requirement.
 - **Combined (`accuracy run`) & offline re-scoring (`accuracy score`):** run
-  Stage 0 and Stage 1 together, score deterministically locally (IFBench, BFCL,
-  Terminal-Bench 2.1, verbosity, run validity), and optionally run an
-  OpenAI-compatible LLM judge for HLE and Public Omniscience via
-  `--judge-base-url`, `--judge-model`, and `--judge-api-key-env`.
+  Stage 0 and Stage 1 together, grade IFBench, BFCL, Terminal-Bench 2.1,
+  verbosity, and run validity deterministically locally, and grade HLE and
+  Public Omniscience with an LLM judge via `--judge-base-url`, `--judge-model`,
+  and `--judge-api-key-env` (required whenever HLE or Omniscience is scheduled).
+  To match Artificial Analysis methodology, use the canonical AA judge
+  `gpt-5.6-luna` at `medium` reasoning effort (`--judge-base-url
+  https://api.openai.com/v1 --judge-model gpt-5.6-luna --judge-reasoning-effort
+  medium --judge-api-key-env OPENAI_API_KEY`).
 
 ```console
+export HF_TOKEN=...
+export OPENAI_API_KEY=...
+
 uv run agentperf-local accuracy list-refs --verify
 uv run agentperf-local accuracy run \
   --base-url http://127.0.0.1:8000/v1 \
   --model served-model \
   --reference-model qwen3.8-27b \
   --profile small \
+  --judge-base-url https://api.openai.com/v1 \
+  --judge-model gpt-5.6-luna \
+  --judge-api-key-env OPENAI_API_KEY \
   --output-dir results/accuracy-check
 ```
 
