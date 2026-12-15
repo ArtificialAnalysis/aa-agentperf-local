@@ -33,6 +33,7 @@ from agentperf_local.accuracy.datasets import (
     HLE_SYSTEM_EXACT_ANSWER,
     HLE_SYSTEM_MC,
     DatasetResolutionOptions,
+    _cache_filename,
     omniscience_system_prompt,
     resolve_hle_tasks,
     resolve_omniscience_tasks,
@@ -231,18 +232,18 @@ def test_runtime_hle_fetch_cache_hit_and_auth_errors(
     cache_dir = tmp_path / "cache"
 
     # Missing token raises an actionable error before any network request.
-    monkeypatch.delenv("TEST_MISSING_HF_TOKEN", raising=False)
+    monkeypatch.delenv("HF_TOKEN", raising=False)
     monkeypatch.setattr("agentperf_local.accuracy.datasets.huggingface_hub.get_token", lambda: None)
     with pytest.raises(RuntimeError, match="hf auth login"):
         resolve_hle_tasks(
             hle_manifest,
             BUNDLED_BATTERY_DIR,
-            DatasetResolutionOptions(cache_dir=cache_dir, hf_token_env="TEST_MISSING_HF_TOKEN"),
+            DatasetResolutionOptions(cache_dir=cache_dir),
         )
 
-    # 401/403 from HF raises an actionable error mentioning terms + --hle-jsonl + --skip-unavailable-evals.
+    # 401/403 from HF raises an actionable error mentioning terms and HF_TOKEN.
     with _mock_hf_server(hle_status=403) as (hf_url, _):
-        with pytest.raises(RuntimeError, match=r"cais/hle.*--hle-jsonl.*--skip-unavailable-evals"):
+        with pytest.raises(RuntimeError, match=r"cais/hle.*HF_TOKEN"):
             resolve_hle_tasks(
                 hle_manifest,
                 BUNDLED_BATTERY_DIR,
@@ -298,7 +299,7 @@ def test_runtime_omniscience_fetch_jsonl_and_csv_plus_cache(
         assert state.file_requests == 1
 
 
-def test_runtime_omniscience_v13_mismatch_and_skip_unavailable_evals(
+def test_runtime_omniscience_v13_mismatch_raises(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -307,25 +308,17 @@ def test_runtime_omniscience_v13_mismatch_and_skip_unavailable_evals(
         BUNDLED_BATTERY_DIR, manifest.profiles.standard_local.omniscience_public
     )
     cache_dir = tmp_path / "cache-mismatch"
-    monkeypatch.delenv("TEST_MISSING_HF_TOKEN", raising=False)
+    monkeypatch.delenv("HF_TOKEN", raising=False)
     monkeypatch.setattr("agentperf_local.accuracy.datasets.huggingface_hub.get_token", lambda: None)
 
     with _mock_hf_server(omni_mode="v13_mismatch") as (hf_url, _):
         opts = DatasetResolutionOptions(
             cache_dir=cache_dir,
-            hf_token_env="TEST_MISSING_HF_TOKEN",
             datasets_server_url=hf_url,
             hf_hub_url=hf_url,
         )
-        with pytest.raises(RuntimeError, match=r"2\.0\.3.*--omniscience-jsonl.*--skip-unavailable-evals"):
+        with pytest.raises(RuntimeError, match=r"2\.0\.3"):
             resolve_omniscience_tasks(omni_manifest, BUNDLED_BATTERY_DIR, opts)
-
-        bank = load_stage1_bank("small", dataset_options=opts, skip_unavailable_evals=True)
-        assert len(bank.ifbench_tasks) == 60
-        assert len(bank.bfcl_tasks) == 25
-        assert len(bank.hle_tasks) == 0
-        assert len(bank.omniscience_tasks) == 0
-        assert set(bank.skipped_evals.keys()) == {"hle", "omniscience_public"}
 
 
 @dataclass(slots=True)
@@ -510,19 +503,36 @@ def _mock_openai_server(
         server.server_close()
 
 
+def _seed_accuracy_cache(cache_dir: Path) -> None:
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    manifest = load_manifest(verify_checksums=False)
+    hle_manifest = load_hle_id_manifest(BUNDLED_BATTERY_DIR, manifest.profiles.standard_local.hle)
+    omni_manifest = load_omniscience_id_manifest(
+        BUNDLED_BATTERY_DIR, manifest.profiles.standard_local.omniscience_public
+    )
+    _write_local_hle_jsonl(
+        cache_dir / _cache_filename("hle_60", hle_manifest.dataset_version, hle_manifest.source_repo)
+    )
+    _write_local_omniscience_jsonl(
+        cache_dir / _cache_filename("omniscience_public_150", omni_manifest.dataset_version, omni_manifest.source_repo)
+    )
+
+
 def test_accuracy_run_stage0_stage1_submission_and_local_judge(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    hle_path = _write_local_hle_jsonl(tmp_path / "hle.jsonl")
-    omni_path = _write_local_omniscience_jsonl(tmp_path / "omni.jsonl")
-    out_dir = tmp_path / "full-run"
+    cache_dir = tmp_path / "dataset-cache"
+    _seed_accuracy_cache(cache_dir)
+    monkeypatch.setenv("AGENTPERF_ACCURACY_CACHE_DIR", str(cache_dir))
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setenv("TEST_JUDGE_API_KEY", "judge-secret-key")
+    out_dir = tmp_path / "full-run"
 
-    with _mock_openai_server(reference_model="qwen3.8-27b", max_docs=1) as (base_url, state):
-        # Missing judge flags must fail fast before issuing any candidate requests.
-        missing_judge_status = main(
+    with _mock_openai_server(reference_model="qwen3.8-27b", max_docs=12) as (base_url, state):
+        # Missing OPENAI_API_KEY for the default canonical AA judge fails fast before any candidate request.
+        missing_key_status = main(
             [
                 "accuracy",
                 "run",
@@ -536,20 +546,11 @@ def test_accuracy_run_stage0_stage1_submission_and_local_judge(
                 str(out_dir),
                 "--profile",
                 "small",
-                "--hle-jsonl",
-                str(hle_path),
-                "--omniscience-jsonl",
-                str(omni_path),
-                "--max-docs",
-                "1",
-                "--max-tasks",
-                "8",
-                "--concurrency",
-                "2",
             ]
         )
-        assert missing_judge_status == 1
+        assert missing_key_status == 1
         err_text = capsys.readouterr().err
+        assert "OPENAI_API_KEY" in err_text
         assert "gpt-5.6-luna" in err_text
         assert state.completion_requests == 0
         assert state.chat_requests == 0
@@ -568,30 +569,21 @@ def test_accuracy_run_stage0_stage1_submission_and_local_judge(
                 str(out_dir),
                 "--profile",
                 "small",
-                "--hle-jsonl",
-                str(hle_path),
-                "--omniscience-jsonl",
-                str(omni_path),
                 "--judge-base-url",
                 base_url,
-                "--judge-model",
-                "gpt-5.6-luna",
                 "--judge-api-key-env",
                 "TEST_JUDGE_API_KEY",
-                "--max-docs",
-                "1",
-                "--max-tasks",
-                "8",
                 "--concurrency",
-                "2",
+                "8",
             ]
         )
         assert status == 0
         run_out = orjson.loads(capsys.readouterr().out)
-        assert state.completion_requests == 8
-        assert state.chat_requests == 8
-        assert state.judge_requests == 4
+        assert state.completion_requests == 96
+        assert state.chat_requests == 190
+        assert state.judge_requests == 105
         assert all(header == "Bearer judge-secret-key" for header in state.auth_headers)
+        assert all(body.get("model") == "gpt-5.6-luna" for body in state.judge_bodies)
         assert all(body.get("reasoning_effort") == "medium" for body in state.judge_bodies)
         assert all("temperature" not in body for body in state.judge_bodies)
 
@@ -611,19 +603,19 @@ def test_accuracy_run_stage0_stage1_submission_and_local_judge(
         assert report.judge_reasoning_effort == "medium"
         assert report.canonical_judge_match is True
         assert report.reasoning is not None
-        assert report.reasoning.matched_items == 4
-        assert report.ifbench.graded_attempts == 2
-        assert report.bfcl.graded_attempts == 2
-        assert report.hle.graded_attempts == 2
+        assert report.reasoning.matched_items == 90
+        assert report.ifbench.graded_attempts == 60
+        assert report.bfcl.graded_attempts == 25
+        assert report.hle.graded_attempts == 30
         assert report.hle.pass_rate == pytest.approx(1.0)
-        assert report.omniscience.graded_attempts == 2
+        assert report.omniscience.graded_attempts == 75
         assert report.omniscience.accuracy == pytest.approx(1.0)
         assert report.omniscience.hallucination_rate == pytest.approx(0.0)
         assert report.omniscience.omniscience_index == pytest.approx(100.0)
         assert submission.public_only is True
-        assert len(submission.responses) == 8
-        assert len(submission.hle_grades) == 2
-        assert len(submission.omniscience_grades) == 2
+        assert len(submission.responses) == 190
+        assert len(submission.hle_grades) == 30
+        assert len(submission.omniscience_grades) == 75
         assert {r.eval_name for r in submission.responses} == {
             "ifbench",
             "bfcl_single_turn",
@@ -632,17 +624,17 @@ def test_accuracy_run_stage0_stage1_submission_and_local_judge(
         }
         assert any(r.reasoning_text == "Checked prompt carefully." for r in submission.responses)
 
-        # Offline re-scoring succeeds without judge flags when judge grades are already on disk.
+        # Offline re-scoring succeeds without OPENAI_API_KEY when judge grades are already on disk.
         offline_score_status = main(["accuracy", "score", str(out_dir)])
         assert offline_score_status == 0
         capsys.readouterr()
-        assert state.judge_requests == 4
+        assert state.judge_requests == 105
 
-        # Removing judge grades causes `score` without judge flags to fail fast.
+        # Removing judge grades causes `score` without OPENAI_API_KEY to fail fast.
         (out_dir / "hle_judge_grades.jsonl").unlink()
         unjudged_score_status = main(["accuracy", "score", str(out_dir)])
         assert unjudged_score_status == 1
-        assert "gpt-5.6-luna" in capsys.readouterr().err
+        assert "OPENAI_API_KEY" in capsys.readouterr().err
 
         # Re-scoring with a non-canonical judge re-grades missing HLE attempts and marks canonical_judge_match=False.
         rejudge_status = main(
@@ -650,10 +642,6 @@ def test_accuracy_run_stage0_stage1_submission_and_local_judge(
                 "accuracy",
                 "score",
                 str(out_dir),
-                "--hle-jsonl",
-                str(hle_path),
-                "--omniscience-jsonl",
-                str(omni_path),
                 "--judge-base-url",
                 base_url,
                 "--judge-model",
@@ -680,9 +668,11 @@ def test_judge_strips_unsupported_reasoning_effort_on_400(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    hle_path = _write_local_hle_jsonl(tmp_path / "hle.jsonl")
-    out_dir = tmp_path / "effort-fallback"
+    cache_dir = tmp_path / "dataset-cache"
+    _seed_accuracy_cache(cache_dir)
+    monkeypatch.setenv("AGENTPERF_ACCURACY_CACHE_DIR", str(cache_dir))
     monkeypatch.setenv("TEST_JUDGE_API_KEY", "judge-secret-key")
+    out_dir = tmp_path / "effort-fallback"
 
     with _mock_openai_server(reject_reasoning_effort=True) as (base_url, state):
         status = main(
@@ -699,25 +689,17 @@ def test_judge_strips_unsupported_reasoning_effort_on_400(
                 "small",
                 "--evals",
                 "hle",
-                "--hle-jsonl",
-                str(hle_path),
                 "--judge-base-url",
                 base_url,
-                "--judge-model",
-                "gpt-5.6-luna",
-                "--judge-reasoning-effort",
-                "high",
                 "--judge-api-key-env",
                 "TEST_JUDGE_API_KEY",
-                "--max-tasks",
-                "2",
                 "--concurrency",
-                "1",
+                "4",
             ]
         )
         assert status == 0
         capsys.readouterr()
-        assert state.judge_requests == 2
+        assert state.judge_requests == 30
         assert all("reasoning_effort" not in body for body in state.judge_bodies)
 
 
@@ -726,7 +708,7 @@ def test_stage1_resumes_from_partial_checkpoint(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     out_dir = tmp_path / "resume-run"
-    with _mock_openai_server(fail_after_n_chats=2) as (base_url, first_state):
+    with _mock_openai_server(fail_after_n_chats=20) as (base_url, first_state):
         status = main(
             [
                 "accuracy",
@@ -740,20 +722,18 @@ def test_stage1_resumes_from_partial_checkpoint(
                 "--profile",
                 "small",
                 "--evals",
-                "ifbench,bfcl_single_turn",
-                "--max-tasks",
-                "4",
+                "bfcl_single_turn",
                 "--concurrency",
                 "1",
             ]
         )
         assert status == 0
         capsys.readouterr()
-        assert first_state.chat_requests == 4
+        assert first_state.chat_requests == 25
 
     partial = load_recorded_responses(out_dir / RESPONSES_FILENAME)
-    assert sum(1 for r in partial if r.status == "completed") == 2
-    assert sum(1 for r in partial if r.status == "error") == 2
+    assert sum(1 for r in partial if r.status == "completed") == 20
+    assert sum(1 for r in partial if r.status == "error") == 5
 
     with _mock_openai_server() as (base_url, resume_state):
         status = main(
@@ -769,20 +749,18 @@ def test_stage1_resumes_from_partial_checkpoint(
                 "--profile",
                 "small",
                 "--evals",
-                "ifbench,bfcl_single_turn",
-                "--max-tasks",
-                "4",
+                "bfcl_single_turn",
                 "--concurrency",
-                "1",
+                "4",
             ]
         )
         assert status == 0
         capsys.readouterr()
-        # Only the 2 previously failed attempts should be re-sent on resume.
-        assert resume_state.chat_requests == 2
+        # Only the 5 previously failed attempts should be re-sent on resume.
+        assert resume_state.chat_requests == 5
 
     completed = load_recorded_responses(out_dir / RESPONSES_FILENAME)
-    assert len(completed) == 4
+    assert len(completed) == 25
     assert all(r.status == "completed" for r in completed)
 
 
@@ -1062,16 +1040,14 @@ def test_stage1_resume_rejects_model_mismatch_and_allows_no_resume(
                 "--profile",
                 "small",
                 "--evals",
-                "ifbench,bfcl_single_turn",
-                "--max-tasks",
-                "4",
+                "bfcl_single_turn",
                 "--concurrency",
-                "1",
+                "4",
             ]
         )
         assert status == 0
         capsys.readouterr()
-        assert state_a.chat_requests == 4
+        assert state_a.chat_requests == 25
 
     with _mock_openai_server() as (base_url, state_b):
         mismatch_status = main(
@@ -1087,11 +1063,9 @@ def test_stage1_resume_rejects_model_mismatch_and_allows_no_resume(
                 "--profile",
                 "small",
                 "--evals",
-                "ifbench,bfcl_single_turn",
-                "--max-tasks",
-                "4",
+                "bfcl_single_turn",
                 "--concurrency",
-                "1",
+                "4",
             ]
         )
         assert mismatch_status != 0
@@ -1118,17 +1092,15 @@ def test_stage1_resume_rejects_model_mismatch_and_allows_no_resume(
                 "--profile",
                 "small",
                 "--evals",
-                "ifbench,bfcl_single_turn",
-                "--max-tasks",
-                "4",
+                "bfcl_single_turn",
                 "--concurrency",
-                "1",
+                "4",
                 "--no-resume",
             ]
         )
         assert fresh_status == 0
         capsys.readouterr()
-        assert state_b.chat_requests == 4
+        assert state_b.chat_requests == 25
 
     meta_after_fresh = orjson.loads((out_dir / "stage1_meta.json").read_bytes())
     assert meta_after_fresh["model"] == "model-b"

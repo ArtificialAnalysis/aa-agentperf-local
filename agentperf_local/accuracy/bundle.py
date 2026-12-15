@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import gzip
-import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from agentperf_local.accuracy.bfcl_grader import bfcl_functions_to_openai_tools
 from agentperf_local.accuracy.datasets import (
@@ -57,7 +56,6 @@ class LoadedStage1Bank(BaseModel, frozen=True):
     attempts: tuple[ScheduledAttempt, ...]
     terminalbench_tasks: tuple[TerminalBenchTaskIdEntry, ...] = ()
     terminalbench_manifest: TerminalBenchIdManifest | None = None
-    skipped_evals: dict[EvalName, str] = Field(default_factory=dict)
 
     def hle_by_id(self) -> dict[str, HleTask]:
         return {task.id_aa: task for task in self.hle_tasks}
@@ -290,7 +288,6 @@ def load_stage1_bank(
     verify_checksums: bool = True,
     evals: Sequence[EvalName] | None = None,
     dataset_options: DatasetResolutionOptions | None = None,
-    skip_unavailable_evals: bool = False,
     require_prompts: bool = True,
 ) -> LoadedStage1Bank:
     """Load Stage 1 public task banks (bundled + runtime HF + Harbor TB IDs) and build the attempt schedule."""
@@ -306,7 +303,6 @@ def load_stage1_bank(
         if unsupported:
             names = ", ".join(unsupported)
             raise ValueError(f"profile {profile!r} does not include eval(s): {names}")
-    skipped_evals: dict[EvalName, str] = {}
 
     ifbench_tasks: tuple[IfbenchTask, ...] = ()
     if "ifbench" in selected_evals:
@@ -318,38 +314,26 @@ def load_stage1_bank(
 
     hle_tasks: tuple[HleTask, ...] = ()
     if "hle" in selected_evals and require_prompts:
-        try:
-            if profile_spec.hle.distribution == "bundled":
-                hle_tasks = _load_jsonl_tasks(root, profile_spec.hle, HleTask, profile)
-            else:
-                hle_manifest = load_hle_id_manifest(root, profile_spec.hle)
-                resolved_hle = resolve_hle_tasks(hle_manifest, root, dataset_options)
-                hle_tasks = _slice_profile_tasks(resolved_hle, profile_spec.hle.count, profile, profile_spec.hle.file)
-        except (RuntimeError, FileNotFoundError) as error:
-            if not skip_unavailable_evals:
-                raise
-            skipped_evals["hle"] = str(error)
-            print(f"warning: skipping hle ({error})", file=sys.stderr)
+        if profile_spec.hle.distribution == "bundled":
+            hle_tasks = _load_jsonl_tasks(root, profile_spec.hle, HleTask, profile)
+        else:
+            hle_manifest = load_hle_id_manifest(root, profile_spec.hle)
+            resolved_hle = resolve_hle_tasks(hle_manifest, root, dataset_options)
+            hle_tasks = _slice_profile_tasks(resolved_hle, profile_spec.hle.count, profile, profile_spec.hle.file)
 
     omniscience_tasks: tuple[OmniscienceTask, ...] = ()
     if "omniscience_public" in selected_evals and require_prompts:
-        try:
-            if profile_spec.omniscience_public.distribution == "bundled":
-                omniscience_tasks = _load_jsonl_tasks(root, profile_spec.omniscience_public, OmniscienceTask, profile)
-            else:
-                omni_manifest = load_omniscience_id_manifest(root, profile_spec.omniscience_public)
-                resolved_omni = resolve_omniscience_tasks(omni_manifest, root, dataset_options)
-                omniscience_tasks = _slice_profile_tasks(
-                    resolved_omni,
-                    profile_spec.omniscience_public.count,
-                    profile,
-                    profile_spec.omniscience_public.file,
-                )
-        except (RuntimeError, FileNotFoundError) as error:
-            if not skip_unavailable_evals:
-                raise
-            skipped_evals["omniscience_public"] = str(error)
-            print(f"warning: skipping omniscience_public ({error})", file=sys.stderr)
+        if profile_spec.omniscience_public.distribution == "bundled":
+            omniscience_tasks = _load_jsonl_tasks(root, profile_spec.omniscience_public, OmniscienceTask, profile)
+        else:
+            omni_manifest = load_omniscience_id_manifest(root, profile_spec.omniscience_public)
+            resolved_omni = resolve_omniscience_tasks(omni_manifest, root, dataset_options)
+            omniscience_tasks = _slice_profile_tasks(
+                resolved_omni,
+                profile_spec.omniscience_public.count,
+                profile,
+                profile_spec.omniscience_public.file,
+            )
 
     terminalbench_manifest: TerminalBenchIdManifest | None = None
     terminalbench_tasks: tuple[TerminalBenchTaskIdEntry, ...] = ()
@@ -474,5 +458,4 @@ def load_stage1_bank(
         attempts=tuple(attempts),
         terminalbench_tasks=terminalbench_tasks,
         terminalbench_manifest=terminalbench_manifest,
-        skipped_evals=skipped_evals,
     )

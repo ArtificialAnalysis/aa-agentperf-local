@@ -37,7 +37,7 @@ OMNISCIENCE_GRADES_FILENAME = "omniscience_judge_grades.jsonl"
 AA_JUDGE_BASE_URL = "https://api.openai.com/v1"
 AA_JUDGE_MODEL = "gpt-5.6-luna"
 AA_JUDGE_REASONING_EFFORT = "medium"
-JUDGE_REASONING_EFFORTS: tuple[str, ...] = ("low", "medium", "high", "none")
+AA_JUDGE_API_KEY_ENV = "OPENAI_API_KEY"
 LLM_JUDGED_EVALS: frozenset[EvalName] = frozenset(("hle", "omniscience_public"))
 DEFAULT_JUDGE_CONCURRENCY = 8
 DEFAULT_JUDGE_TIMEOUT_SECONDS = 120.0
@@ -212,18 +212,9 @@ def _model_leaf_name(model: str) -> str:
     return model.strip().rsplit("/", 1)[-1].lower()
 
 
-def resolve_judge_reasoning_effort(model: str, explicit_effort: str | None) -> str | None:
-    """Resolve the reasoning_effort sent to the LLM judge."""
-    if explicit_effort is not None:
-        normalized = explicit_effort.strip().lower()
-        if normalized == "none":
-            return None
-        if normalized not in {"low", "medium", "high"}:
-            raise ValueError("--judge-reasoning-effort must be one of: low, medium, high, none")
-        return normalized
-    if _model_leaf_name(model) == AA_JUDGE_MODEL:
-        return AA_JUDGE_REASONING_EFFORT
-    return None
+def resolve_judge_reasoning_effort(model: str) -> str | None:
+    """Return the canonical reasoning_effort for the judge model."""
+    return AA_JUDGE_REASONING_EFFORT if _model_leaf_name(model) == AA_JUDGE_MODEL else None
 
 
 def is_canonical_aa_judge(model: str, reasoning_effort: str | None) -> bool:

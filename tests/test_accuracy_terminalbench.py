@@ -91,7 +91,7 @@ def test_terminalbench_manifest_profiles_and_stage1_refs() -> None:
             assert forbidden_keys.isdisjoint(task_row.keys())
 
 
-def test_build_harbor_command_dataset_and_local_path(tmp_path: Path) -> None:
+def test_build_harbor_command_defaults_and_force_build(tmp_path: Path) -> None:
     jobs_dir = tmp_path / "harbor_jobs"
     cmd = build_harbor_command(
         harbor_cmd=("uvx", "--from", "harbor", "harbor"),
@@ -100,7 +100,6 @@ def test_build_harbor_command_dataset_and_local_path(tmp_path: Path) -> None:
         base_url="http://127.0.0.1:8000/v1/",
         jobs_dir=jobs_dir,
         job_name="tb21-test",
-        temperature=0.2,
         concurrency=12,
     )
     assert cmd[:4] == ["uvx", "--from", "harbor", "harbor"]
@@ -111,28 +110,24 @@ def test_build_harbor_command_dataset_and_local_path(tmp_path: Path) -> None:
     assert cmd[cmd.index("--agent") + 1] == "terminus-2"
     assert cmd[cmd.index("--model") + 1] == "openai/qwen3.8-27b-q4"
     assert "api_base=http://127.0.0.1:8000/v1" in cmd
-    assert "temperature=0.2" in cmd
     assert cmd[cmd.index("--env") + 1] == "docker"
     assert cmd[cmd.index("--n-concurrent") + 1] == "8"
     assert cmd[cmd.index("--n-attempts") + 1] == "1"
     assert "--yes" in cmd
     assert "--force-build" not in cmd
 
-    local_dir = tmp_path / "tb_local"
-    local_cmd = build_harbor_command(
+    force_cmd = build_harbor_command(
         harbor_cmd=("/usr/local/bin/harbor",),
         task_ids=("mteb-retrieve",),
         model="Qwen/Qwen3-32B",
         base_url="http://127.0.0.1:8000/v1",
         jobs_dir=jobs_dir,
-        job_name="tb21-local",
-        local_dataset_path=local_dir,
+        job_name="tb21-arm64",
         force_build=True,
     )
-    assert "--path" in local_cmd and local_cmd[local_cmd.index("--path") + 1] == str(local_dir)
-    assert "--dataset" not in local_cmd
-    assert "--force-build" in local_cmd
-    assert local_cmd[local_cmd.index("--model") + 1] == "openai/Qwen/Qwen3-32B"
+    assert "--dataset" in force_cmd
+    assert "--force-build" in force_cmd
+    assert force_cmd[force_cmd.index("--model") + 1] == "openai/Qwen/Qwen3-32B"
     assert format_harbor_model("openai/my-model") == "openai/my-model"
     assert format_harbor_model("Qwen/Qwen3-32B") == "openai/Qwen/Qwen3-32B"
 
@@ -287,11 +282,10 @@ def test_missing_docker_raises_and_skips_cleanly_with_flag(
         model="local-qwen",
         output_dir=tmp_path / "no-docker",
     )
-    with pytest.raises(RuntimeError, match=r"Docker.*--profile small.*--skip-unavailable-evals"):
+    with pytest.raises(RuntimeError, match=r"Docker.*--profile small"):
         run_terminalbench_tasks(config, tb_manifest.tasks[:1], manifest=tb_manifest)
 
-    # With --skip-unavailable-evals on CLI, terminalbench_v2_1 is skipped cleanly and reported in skipped_evals.
-    out_dir = tmp_path / "cli-skip"
+    out_dir = tmp_path / "cli-no-docker"
     status = main(
         [
             "accuracy",
@@ -306,14 +300,10 @@ def test_missing_docker_raises_and_skips_cleanly_with_flag(
             "standard",
             "--evals",
             "terminalbench_v2_1",
-            "--skip-unavailable-evals",
         ]
     )
-    assert status == 0
-    output = orjson.loads(capsys.readouterr().out)
-    assert "terminalbench_v2_1" in output["skipped_evals"]
-    assert output["report"]["terminalbench"]["status"] == "PENDING"
-    assert output["report"]["overall_status"] == "PENDING"
+    assert status == 1
+    assert "--profile small" in capsys.readouterr().err
 
 
 def _synthetic_tb_ref() -> Stage1ReferenceBundle:

@@ -4,21 +4,18 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import sys
 from collections.abc import Sequence
-from pathlib import Path
 
 from pydantic import SecretStr
 
 from agentperf_local.accuracy.bundle import (
-    LoadedStage1Bank,
     load_manifest,
     load_stage1_reference,
     resolve_bundle_dir,
     verify_bundle_checksums,
 )
-from agentperf_local.accuracy.datasets import DatasetResolutionOptions
 from agentperf_local.accuracy.judge import (
+    AA_JUDGE_API_KEY_ENV,
     AA_JUDGE_BASE_URL,
     AA_JUDGE_MODEL,
     AA_JUDGE_REASONING_EFFORT,
@@ -42,7 +39,6 @@ from agentperf_local.accuracy.models import (
     Stage0Report,
     Stage1AttemptRecord,
     Stage1ReferenceBundle,
-    TerminalBenchGrade,
 )
 from agentperf_local.accuracy.scoring import (
     clear_stage1_artifacts,
@@ -71,13 +67,10 @@ from agentperf_local.accuracy.terminalbench import (
     run_terminalbench_tasks,
 )
 from agentperf_local.cli.options import print_json, read_api_key
+from agentperf_local.client.endpoint import normalize_base_url, url_names_loopback_host
 from agentperf_local.common.argparse_fields import (
     read_boolean,
     read_integer,
-    read_number,
-    read_optional_integer,
-    read_optional_number,
-    read_optional_path,
     read_optional_string,
     read_path,
     read_string,
@@ -89,11 +82,6 @@ from agentperf_local.replay.config import API_KEY_ENV_PATTERN, read_api_key_env
 
 def _read_profile(namespace: argparse.Namespace) -> BatteryProfile:
     return one_of(read_string(namespace, "profile"), BATTERY_PROFILES, "--profile")
-
-
-def _read_optional_profile(namespace: argparse.Namespace) -> BatteryProfile | None:
-    raw = read_optional_string(namespace, "profile")
-    return None if raw is None else one_of(raw, BATTERY_PROFILES, "--profile")
 
 
 def _read_optional_evals(namespace: argparse.Namespace) -> tuple[EvalName, ...] | None:
@@ -118,28 +106,6 @@ def _validate_evals_for_profile(
     if unsupported:
         names = ", ".join(unsupported)
         raise ValueError(f"profile {profile!r} does not include eval(s): {names}")
-
-
-def _read_dataset_options(namespace: argparse.Namespace) -> DatasetResolutionOptions:
-    return DatasetResolutionOptions(
-        hle_jsonl=read_optional_path(namespace, "hle_jsonl"),
-        omniscience_jsonl=read_optional_path(namespace, "omniscience_jsonl"),
-        omniscience_repo=read_string(namespace, "omniscience_repo"),
-        cache_dir=read_optional_path(namespace, "cache_dir"),
-        hf_token_env=read_string(namespace, "hf_token_env"),
-    )
-
-
-def _read_judge_api_key(namespace: argparse.Namespace) -> SecretStr | None:
-    env_name = read_optional_string(namespace, "judge_api_key_env")
-    if env_name is None:
-        return None
-    if API_KEY_ENV_PATTERN.fullmatch(env_name) is None:
-        raise ValueError("--judge-api-key-env must name a portable environment variable")
-    secret = read_api_key_env(env_name)
-    if secret is None:
-        raise ValueError(f"judge API key environment variable {env_name} is not set, is empty, or contains whitespace")
-    return secret
 
 
 def _scheduled_llm_judged_evals(
@@ -177,138 +143,43 @@ def _unjudged_llm_evals(
     return tuple(missing)
 
 
-def _require_judge_for_evals(judge_config: JudgeConfig | None, judged_evals: Sequence[EvalName]) -> None:
-    if judge_config is not None or not judged_evals:
-        return
-    names = ", ".join(judged_evals)
-    raise ValueError(
-        f"LLM judge flags are required when grading {names} to match Artificial Analysis methodology. "
-        "Pass --judge-base-url, --judge-model, and --judge-api-key-env "
-        f"(canonical AA judge: --judge-base-url {AA_JUDGE_BASE_URL} "
-        f"--judge-model {AA_JUDGE_MODEL} --judge-reasoning-effort {AA_JUDGE_REASONING_EFFORT} "
-        "--judge-api-key-env OPENAI_API_KEY), or restrict --evals to deterministic slices "
-        "(ifbench,bfcl_single_turn,terminalbench_v2_1)."
-    )
-
-
-def _read_optional_judge_config(namespace: argparse.Namespace) -> JudgeConfig | None:
-    base_url = read_optional_string(namespace, "judge_base_url")
-    model = read_optional_string(namespace, "judge_model")
-    raw_effort = read_optional_string(namespace, "judge_reasoning_effort")
-    api_key = _read_judge_api_key(namespace)
-    if base_url is None and model is None:
-        if api_key is not None or raw_effort is not None:
-            raise ValueError(
-                "--judge-api-key-env and --judge-reasoning-effort require --judge-base-url and --judge-model"
-            )
+def _resolve_judge_config(
+    namespace: argparse.Namespace,
+    *,
+    required_for: Sequence[EvalName],
+) -> JudgeConfig | None:
+    raw_url = read_optional_string(namespace, "judge_base_url")
+    raw_model = read_optional_string(namespace, "judge_model")
+    raw_key_env = read_optional_string(namespace, "judge_api_key_env")
+    explicit = any(value is not None for value in (raw_url, raw_model, raw_key_env))
+    if not required_for and not explicit:
         return None
-    if base_url is None or model is None:
-        raise ValueError("LLM judging requires both --judge-base-url and --judge-model")
+
+    base_url = raw_url or AA_JUDGE_BASE_URL
+    model = raw_model or AA_JUDGE_MODEL
+    normalized_url = normalize_base_url(base_url)
+    is_loopback = url_names_loopback_host(normalized_url)
+
+    key_env = raw_key_env or (None if is_loopback else AA_JUDGE_API_KEY_ENV)
+    api_key: SecretStr | None = None
+    if key_env is not None:
+        if API_KEY_ENV_PATTERN.fullmatch(key_env) is None:
+            raise ValueError("--judge-api-key-env must name a portable environment variable")
+        api_key = read_api_key_env(key_env)
+        if api_key is None:
+            names = ", ".join(required_for) if required_for else "HLE/Omniscience"
+            raise ValueError(
+                f"LLM judge API key env var {key_env} is not set (required to grade {names}). "
+                f"Export {AA_JUDGE_API_KEY_ENV} to use the canonical AA judge "
+                f"({AA_JUDGE_MODEL} @ {AA_JUDGE_REASONING_EFFORT} on {AA_JUDGE_BASE_URL}), "
+                "or pass --judge-base-url and --judge-api-key-env for your endpoint."
+            )
+
     return JudgeConfig(
         base_url=base_url,
         model=model,
         api_key=api_key,
-        reasoning_effort=resolve_judge_reasoning_effort(model, raw_effort),
-        concurrency=read_integer(namespace, "judge_concurrency"),
-        timeout_seconds=read_number(namespace, "timeout_seconds"),
-    )
-
-
-def _build_stage0_config(
-    namespace: argparse.Namespace,
-    *,
-    reference_model: str,
-    concurrency_field: str,
-    api_key: SecretStr | None,
-) -> Stage0ProbeConfig:
-    return Stage0ProbeConfig(
-        base_url=read_string(namespace, "base_url"),
-        model=read_string(namespace, "model"),
-        reference_model_id=reference_model,
-        api_key=api_key,
-        bundle_dir=read_optional_path(namespace, "bundle_dir"),
-        output_dir=read_path(namespace, "output_dir"),
-        top_k=read_integer(namespace, "top_k"),
-        concurrency=read_integer(namespace, concurrency_field),
-        timeout_seconds=read_number(namespace, "timeout_seconds"),
-        prompt_cache=read_boolean(namespace, "prompt_cache"),
-        check_self_repeat=read_boolean(namespace, "check_self_repeat"),
-        auto_self_repeat_on_red=read_boolean(namespace, "auto_self_repeat_on_red"),
-        max_docs=read_optional_integer(namespace, "max_docs"),
-    )
-
-
-def _run_terminalbench_if_scheduled(
-    namespace: argparse.Namespace,
-    *,
-    bank: LoadedStage1Bank,
-    base_url: str,
-    model: str,
-    output_dir: Path,
-    api_key: SecretStr | None,
-    resume: bool,
-    skip_unavailable_evals: bool,
-) -> tuple[tuple[Stage1AttemptRecord, ...], tuple[TerminalBenchGrade, ...], str | None]:
-    if not bank.terminalbench_tasks:
-        return (), (), None
-    tb_concurrency = read_optional_integer(namespace, "terminalbench_concurrency")
-    effective_concurrency = (
-        tb_concurrency
-        if tb_concurrency is not None
-        else min(read_integer(namespace, "concurrency"), DEFAULT_TERMINALBENCH_CONCURRENCY)
-    )
-    tb_config = TerminalBenchRunConfig(
-        base_url=base_url,
-        model=model,
-        output_dir=output_dir,
-        api_key=api_key,
-        dataset=read_optional_string(namespace, "terminalbench_dataset"),
-        local_dataset_path=read_optional_path(namespace, "terminalbench_path"),
-        temperature=read_optional_number(namespace, "temperature"),
-        concurrency=max(1, effective_concurrency),
-        harbor_bin=read_optional_string(namespace, "harbor_bin"),
-        force_build=read_boolean(namespace, "terminalbench_force_build"),
-        resume=resume,
-    )
-    try:
-        tb_records, tb_grades = run_terminalbench_tasks(
-            tb_config,
-            bank.terminalbench_tasks,
-            manifest=bank.terminalbench_manifest,
-        )
-        return tb_records, tb_grades, None
-    except RuntimeError as error:
-        if not skip_unavailable_evals:
-            raise
-        print(f"warning: skipping terminalbench_v2_1 ({error})", file=sys.stderr)
-        return (), (), str(error)
-
-
-def _build_stage1_config(
-    namespace: argparse.Namespace,
-    *,
-    api_key: SecretStr | None,
-    canonical_reference_model: str | None,
-    evals: tuple[EvalName, ...] | None,
-    dataset_options: DatasetResolutionOptions,
-) -> Stage1RunConfig:
-    return Stage1RunConfig(
-        base_url=read_string(namespace, "base_url"),
-        model=read_string(namespace, "model"),
-        output_dir=read_path(namespace, "output_dir"),
-        profile=_read_profile(namespace),
-        reference_model=canonical_reference_model,
-        api_key=api_key,
-        bundle_dir=read_optional_path(namespace, "bundle_dir"),
-        evals=evals,
-        dataset_options=dataset_options,
-        skip_unavailable_evals=read_boolean(namespace, "skip_unavailable_evals"),
-        concurrency=read_integer(namespace, "concurrency"),
-        max_tasks=read_optional_integer(namespace, "max_tasks"),
-        max_output_tokens=read_optional_integer(namespace, "max_output_tokens"),
-        temperature=read_optional_number(namespace, "temperature"),
-        timeout_seconds=read_number(namespace, "timeout_seconds"),
-        resume=read_boolean(namespace, "resume"),
+        reasoning_effort=resolve_judge_reasoning_effort(model),
     )
 
 
@@ -326,16 +197,24 @@ def _run_stage1_pipeline(
         clear_stage1_artifacts(output_dir, clear_stage0=clear_stage0_on_no_resume)
 
     bank, http_responses = asyncio.run(run_stage1_generation(stage1_config))
-    tb_responses, tb_grades, tb_skipped_reason = _run_terminalbench_if_scheduled(
-        namespace,
-        bank=bank,
-        base_url=stage1_config.base_url,
-        model=stage1_config.model,
-        output_dir=output_dir,
-        api_key=stage1_config.api_key,
-        resume=stage1_config.resume,
-        skip_unavailable_evals=stage1_config.skip_unavailable_evals,
-    )
+    tb_responses: tuple[Stage1AttemptRecord, ...] = ()
+    tb_grades = ()
+    if bank.terminalbench_tasks:
+        tb_config = TerminalBenchRunConfig(
+            base_url=stage1_config.base_url,
+            model=stage1_config.model,
+            output_dir=output_dir,
+            api_key=stage1_config.api_key,
+            concurrency=max(1, min(stage1_config.concurrency, DEFAULT_TERMINALBENCH_CONCURRENCY)),
+            force_build=read_boolean(namespace, "terminalbench_force_build"),
+            resume=stage1_config.resume,
+        )
+        tb_responses, tb_grades = run_terminalbench_tasks(
+            tb_config,
+            bank.terminalbench_tasks,
+            manifest=bank.terminalbench_manifest,
+        )
+
     if tb_responses:
         recorded_by_id = {
             record.attempt_id: record for record in load_recorded_responses(output_dir / RESPONSES_FILENAME)
@@ -387,57 +266,52 @@ def _run_stage1_pipeline(
         artifacts["stage0_positions"] = str(output_dir / STAGE0_POSITIONS_FILENAME)
     if tb_grades:
         artifacts["terminalbench_grades"] = str(output_dir / TERMINALBENCH_GRADES_FILENAME)
-    skipped_evals: dict[str, str] = {str(key): value for key, value in bank.skipped_evals.items()}
-    if tb_skipped_reason is not None:
-        skipped_evals["terminalbench_v2_1"] = tb_skipped_reason
 
-    output: JsonObject = {"report": normalize_json_object(report.model_dump(mode="json")), "artifacts": artifacts}
-    if skipped_evals:
-        output["skipped_evals"] = {key: value for key, value in skipped_evals.items()}
-    print_json(output)
+    print_json({"report": normalize_json_object(report.model_dump(mode="json")), "artifacts": artifacts})
     return 0
 
 
-def _list_refs_command(namespace: argparse.Namespace) -> int:
-    bundle_dir = resolve_bundle_dir(read_optional_path(namespace, "bundle_dir"))
-    verify = read_boolean(namespace, "verify")
+def _list_refs_command() -> int:
+    bundle_dir = resolve_bundle_dir()
     manifest = load_manifest(bundle_dir, verify_checksums=False)
-    digests = verify_bundle_checksums(bundle_dir, manifest) if verify else {}
-    output: JsonObject = {
-        "bundle_dir": str(bundle_dir),
-        "bank_name": manifest.bank_name,
-        "schema_version": manifest.schema_version,
-        "public_only": manifest.public_only,
-        "checksums_verified": verify,
-        "recommended_judge": {
-            "base_url": AA_JUDGE_BASE_URL,
-            "model": AA_JUDGE_MODEL,
-            "reasoning_effort": AA_JUDGE_REASONING_EFFORT,
-        },
-        "profiles": {
-            "standard": normalize_json_object(manifest.profiles.standard_local.model_dump(mode="json")),
-            "small": normalize_json_object(manifest.profiles.small_local.model_dump(mode="json")),
-        },
-        "stage0_references": [
-            normalize_json_object(entry.model_dump(mode="json")) for entry in manifest.stage0_references
-        ],
-        "stage1_references": [
-            normalize_json_object(entry.model_dump(mode="json")) for entry in manifest.stage1_references
-        ],
-    }
-    if verify:
-        output["verified_files"] = len(digests)
-    print_json(output)
+    digests = verify_bundle_checksums(bundle_dir, manifest)
+    print_json(
+        {
+            "bundle_dir": str(bundle_dir),
+            "bank_name": manifest.bank_name,
+            "schema_version": manifest.schema_version,
+            "public_only": manifest.public_only,
+            "checksums_verified": True,
+            "verified_files": len(digests),
+            "recommended_judge": {
+                "base_url": AA_JUDGE_BASE_URL,
+                "model": AA_JUDGE_MODEL,
+                "reasoning_effort": AA_JUDGE_REASONING_EFFORT,
+                "api_key_env": AA_JUDGE_API_KEY_ENV,
+            },
+            "profiles": {
+                "standard": normalize_json_object(manifest.profiles.standard_local.model_dump(mode="json")),
+                "small": normalize_json_object(manifest.profiles.small_local.model_dump(mode="json")),
+            },
+            "stage0_references": [
+                normalize_json_object(entry.model_dump(mode="json")) for entry in manifest.stage0_references
+            ],
+            "stage1_references": [
+                normalize_json_object(entry.model_dump(mode="json")) for entry in manifest.stage1_references
+            ],
+        }
+    )
     return 0
 
 
 def _stage0_command(namespace: argparse.Namespace) -> int:
     output_dir = read_path(namespace, "output_dir")
-    config = _build_stage0_config(
-        namespace,
-        reference_model=read_string(namespace, "reference_model"),
-        concurrency_field="concurrency",
+    config = Stage0ProbeConfig(
+        base_url=read_string(namespace, "base_url"),
+        model=read_string(namespace, "model"),
+        reference_model_id=read_string(namespace, "reference_model"),
         api_key=read_api_key(namespace),
+        output_dir=output_dir,
     )
     report, _ = run_stage0_probe(config)
     print_json(
@@ -453,28 +327,32 @@ def _stage0_command(namespace: argparse.Namespace) -> int:
 
 
 def _stage1_command(namespace: argparse.Namespace) -> int:
-    bundle_dir = read_optional_path(namespace, "bundle_dir")
     profile = _read_profile(namespace)
     api_key = read_api_key(namespace)
     reference_model = read_optional_string(namespace, "reference_model")
     evals = _read_optional_evals(namespace)
-    dataset_options = _read_dataset_options(namespace)
-    judge_config = _read_optional_judge_config(namespace)
 
-    manifest = load_manifest(bundle_dir, verify_checksums=False)
+    manifest = load_manifest(verify_checksums=False)
     _validate_evals_for_profile(manifest, profile, evals)
-    _require_judge_for_evals(judge_config, _scheduled_llm_judged_evals(manifest, profile, evals))
+    judge_config = _resolve_judge_config(
+        namespace,
+        required_for=_scheduled_llm_judged_evals(manifest, profile, evals),
+    )
     stage1_ref = (
-        load_stage1_reference(reference_model, bundle_dir, verify_checksums=True, manifest=manifest)
+        load_stage1_reference(reference_model, verify_checksums=True, manifest=manifest)
         if reference_model is not None
         else None
     )
-    stage1_config = _build_stage1_config(
-        namespace,
+    stage1_config = Stage1RunConfig(
+        base_url=read_string(namespace, "base_url"),
+        model=read_string(namespace, "model"),
+        output_dir=read_path(namespace, "output_dir"),
+        profile=profile,
+        reference_model=None if stage1_ref is None else stage1_ref.model_id,
         api_key=api_key,
-        canonical_reference_model=None if stage1_ref is None else stage1_ref.model_id,
         evals=evals,
-        dataset_options=dataset_options,
+        concurrency=read_integer(namespace, "concurrency"),
+        resume=read_boolean(namespace, "resume"),
     )
     return _run_stage1_pipeline(
         namespace,
@@ -488,43 +366,29 @@ def _stage1_command(namespace: argparse.Namespace) -> int:
 
 def _run_command(namespace: argparse.Namespace) -> int:
     output_dir = read_path(namespace, "output_dir")
-    bundle_dir = read_optional_path(namespace, "bundle_dir")
     profile = _read_profile(namespace)
     api_key = read_api_key(namespace)
-    reference_model = read_optional_string(namespace, "reference_model")
-    skip_stage0 = read_boolean(namespace, "skip_stage0")
+    reference_model = read_string(namespace, "reference_model")
     evals = _read_optional_evals(namespace)
-    dataset_options = _read_dataset_options(namespace)
-    judge_config = _read_optional_judge_config(namespace)
 
-    if not skip_stage0 and reference_model is None:
-        raise ValueError("pass --reference-model <id> for Stage 0 or --skip-stage0 to run Stage 1 only")
-
-    manifest = load_manifest(bundle_dir, verify_checksums=False)
+    manifest = load_manifest(verify_checksums=False)
     _validate_evals_for_profile(manifest, profile, evals)
-    _require_judge_for_evals(judge_config, _scheduled_llm_judged_evals(manifest, profile, evals))
-    stage1_ref = (
-        load_stage1_reference(reference_model, bundle_dir, verify_checksums=True, manifest=manifest)
-        if reference_model is not None
-        else None
-    )
-    canonical_ref = None if stage1_ref is None else stage1_ref.model_id
-    stage1_config = _build_stage1_config(
+    judge_config = _resolve_judge_config(
         namespace,
-        api_key=api_key,
-        canonical_reference_model=canonical_ref,
-        evals=evals,
-        dataset_options=dataset_options,
+        required_for=_scheduled_llm_judged_evals(manifest, profile, evals),
     )
-
-    stage0_config: Stage0ProbeConfig | None = None
-    if not skip_stage0 and reference_model is not None:
-        stage0_config = _build_stage0_config(
-            namespace,
-            reference_model=canonical_ref or reference_model,
-            concurrency_field="stage0_concurrency",
-            api_key=api_key,
-        )
+    stage1_ref = load_stage1_reference(reference_model, verify_checksums=True, manifest=manifest)
+    stage1_config = Stage1RunConfig(
+        base_url=read_string(namespace, "base_url"),
+        model=read_string(namespace, "model"),
+        output_dir=output_dir,
+        profile=profile,
+        reference_model=stage1_ref.model_id,
+        api_key=api_key,
+        evals=evals,
+        concurrency=read_integer(namespace, "concurrency"),
+        resume=read_boolean(namespace, "resume"),
+    )
 
     if stage1_config.resume:
         validate_stage1_resume(
@@ -532,47 +396,60 @@ def _run_command(namespace: argparse.Namespace) -> int:
             model=stage1_config.model,
             profile=stage1_config.profile,
             bank_name=manifest.bank_name,
-            reference_model=canonical_ref,
-            temperature=stage1_config.temperature,
-            max_output_tokens=stage1_config.max_output_tokens,
+            reference_model=stage1_ref.model_id,
         )
 
-    stage0_report: Stage0Report | None = None
-    if stage0_config is not None:
-        stage0_report, _ = run_stage0_probe(stage0_config)
-
+    stage0_report, _ = run_stage0_probe(
+        Stage0ProbeConfig(
+            base_url=stage1_config.base_url,
+            model=stage1_config.model,
+            reference_model_id=stage1_ref.model_id,
+            api_key=api_key,
+            output_dir=output_dir,
+        )
+    )
     return _run_stage1_pipeline(
         namespace,
         stage1_config=stage1_config,
         stage0_report=stage0_report,
         stage1_ref=stage1_ref,
         judge_config=judge_config,
-        clear_stage0_on_no_resume=skip_stage0,
+        clear_stage0_on_no_resume=False,
     )
 
 
 def _score_command(namespace: argparse.Namespace) -> int:
     output_dir = read_path(namespace, "output_dir")
-    bundle_dir = read_optional_path(namespace, "bundle_dir")
-    profile_override = _read_optional_profile(namespace)
     reference_model_override = read_optional_string(namespace, "reference_model")
-    judge_config = _read_optional_judge_config(namespace)
-    dataset_options = _read_dataset_options(namespace)
-    skip_unavailable = read_boolean(namespace, "skip_unavailable_evals")
+    explicit_judge = any(
+        read_optional_string(namespace, field) is not None
+        for field in ("judge_base_url", "judge_model", "judge_api_key_env")
+    )
 
-    inputs = load_directory_inputs(
+    initial_inputs = load_directory_inputs(
         output_dir,
-        bundle_dir=bundle_dir,
-        profile_override=profile_override,
         reference_model_override=reference_model_override,
-        dataset_options=dataset_options,
-        require_prompts=judge_config is not None,
-        skip_unavailable_evals=skip_unavailable,
+        require_prompts=explicit_judge,
+    )
+    unjudged = _unjudged_llm_evals(
+        initial_inputs.responses,
+        initial_inputs.hle_grades,
+        initial_inputs.omniscience_grades,
+    )
+    judge_config = _resolve_judge_config(namespace, required_for=unjudged)
+
+    inputs = (
+        load_directory_inputs(
+            output_dir,
+            reference_model_override=reference_model_override,
+            require_prompts=True,
+        )
+        if judge_config is not None and not explicit_judge
+        else initial_inputs
     )
 
     hle_grades = inputs.hle_grades
     omni_grades = inputs.omniscience_grades
-    _require_judge_for_evals(judge_config, _unjudged_llm_evals(inputs.responses, hle_grades, omni_grades))
     if judge_config is not None:
         hle_grades, omni_grades = asyncio.run(
             judge_stage1_responses(
@@ -613,7 +490,7 @@ def accuracy_command(namespace: argparse.Namespace) -> int:
     """Dispatch `agentperf-local accuracy <action>`."""
     action = read_string(namespace, "accuracy_command")
     if action == "list-refs":
-        return _list_refs_command(namespace)
+        return _list_refs_command()
     if action == "stage0":
         return _stage0_command(namespace)
     if action == "stage1":

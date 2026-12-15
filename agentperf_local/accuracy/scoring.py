@@ -1003,11 +1003,7 @@ def score_accuracy_run(
     resolved_judge_effort = (
         judge_reasoning_effort
         if judge_reasoning_effort is not None
-        else (
-            resolve_judge_reasoning_effort(resolved_judge_model, None)
-            if resolved_judge_model is not None and judge_model is None
-            else None
-        )
+        else (resolve_judge_reasoning_effort(resolved_judge_model) if resolved_judge_model is not None else None)
     )
     canonical_judge_match = (
         is_canonical_aa_judge(resolved_judge_model, resolved_judge_effort) if resolved_judge_model is not None else None
@@ -1084,11 +1080,9 @@ def load_directory_inputs(
     output_dir: Path,
     *,
     bundle_dir: Path | None = None,
-    profile_override: BatteryProfile | None = None,
     reference_model_override: str | None = None,
     dataset_options: DatasetResolutionOptions | None = None,
     require_prompts: bool = False,
-    skip_unavailable_evals: bool = False,
 ) -> DirectoryScoringInputs:
     """Load Stage 0 report, Stage 1 metadata/responses, optional Stage 1 reference, and cached grades."""
     if not output_dir.is_dir():
@@ -1114,9 +1108,7 @@ def load_directory_inputs(
     omni_grades = load_omniscience_grades(output_dir / OMNISCIENCE_GRADES_FILENAME)
     tb_grades = load_terminalbench_grades(output_dir / TERMINALBENCH_GRADES_FILENAME)
 
-    profile: BatteryProfile = (
-        profile_override if profile_override is not None else (meta.profile if meta is not None else "standard")
-    )
+    profile: BatteryProfile = meta.profile if meta is not None else "standard"
     candidate_model = meta.model if meta is not None else (stage0.candidate_model if stage0 is not None else "unknown")
 
     evals_needed: list[EvalName] = ["ifbench", "bfcl_single_turn"]
@@ -1133,7 +1125,6 @@ def load_directory_inputs(
         verify_checksums=True,
         evals=evals_needed,
         dataset_options=dataset_options,
-        skip_unavailable_evals=skip_unavailable_evals,
         require_prompts=require_prompts,
     )
 

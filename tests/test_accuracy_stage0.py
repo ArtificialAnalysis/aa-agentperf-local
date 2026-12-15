@@ -166,7 +166,7 @@ def test_list_refs_verifies_bundled_manifest_and_checksums(capsys: pytest.Captur
     assert not (BUNDLED_BATTERY_DIR / "hle_60.jsonl").exists()
     assert not (BUNDLED_BATTERY_DIR / "omniscience_public_150.jsonl").exists()
 
-    status = main(["accuracy", "list-refs", "--verify"])
+    status = main(["accuracy", "list-refs"])
     assert status == 0
     output = orjson.loads(capsys.readouterr().out)
     assert output["public_only"] is True
@@ -176,6 +176,7 @@ def test_list_refs_verifies_bundled_manifest_and_checksums(capsys: pytest.Captur
         "base_url": "https://api.openai.com/v1",
         "model": "gpt-5.6-luna",
         "reasoning_effort": "medium",
+        "api_key_env": "OPENAI_API_KEY",
     }
     assert output["profiles"]["standard"]["hle"]["distribution"] == "huggingface"
     assert output["profiles"]["standard"]["hle"]["source_repo"] == "cais/hle"
@@ -307,35 +308,42 @@ def test_stage0_probe_modes_and_option_a_self_repeat(
     expect_self_repeat: bool,
     expect_downgrade: bool,
 ) -> None:
-    max_docs = 2
+    max_docs = 12 if (wire_format == "vllm" and mode == "exact") else 2
     out_dir = tmp_path / f"{wire_format}-{mode}"
     with _mock_stage0_server("qwen3.8-27b", max_docs=max_docs, wire_format=wire_format, mode=mode) as (
         base_url,
         state,
     ):
-        status = main(
-            [
-                "accuracy",
-                "stage0",
-                "--base-url",
-                base_url,
-                "--model",
-                "local-candidate",
-                "--reference-model",
-                "qwen3.8-27b",
-                "--output-dir",
-                str(out_dir),
-                "--max-docs",
-                str(max_docs),
-                "--concurrency",
-                "2",
-            ]
-        )
+        if max_docs == 12:
+            status = main(
+                [
+                    "accuracy",
+                    "stage0",
+                    "--base-url",
+                    base_url,
+                    "--model",
+                    "local-candidate",
+                    "--reference-model",
+                    "qwen3.8-27b",
+                    "--output-dir",
+                    str(out_dir),
+                ]
+            )
+            assert status == 0
+            payload = orjson.loads(capsys.readouterr().out)
+            assert payload["report"]["status"] == expected_status
+        else:
+            run_stage0_probe(
+                Stage0ProbeConfig(
+                    base_url=base_url,
+                    model="local-candidate",
+                    reference_model_id="qwen3.8-27b",
+                    output_dir=out_dir,
+                    max_docs=max_docs,
+                )
+            )
 
-    assert status == 0
-    payload = orjson.loads(capsys.readouterr().out)
     report = read_record(Stage0Report, (out_dir / STAGE0_REPORT_FILENAME).read_bytes(), "stage0_report.json")
-    assert payload["report"]["status"] == expected_status
     assert report.status == expected_status
     assert report.positions_scored == max_docs * 8
     assert report.positions_skipped == 0
@@ -356,41 +364,25 @@ def test_stage0_probe_modes_and_option_a_self_repeat(
         assert report.self_repeat.kl_all_mean >= 0.05
 
 
-def test_stage0_subtracts_nonzero_native_repeat_floor(
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def test_stage0_subtracts_nonzero_native_repeat_floor(tmp_path: Path) -> None:
     out_dir = tmp_path / "floor-check"
     with _mock_stage0_server("qwen3.8-flash-next", max_docs=1, wire_format="vllm", mode="exact") as (base_url, _):
-        status = main(
-            [
-                "accuracy",
-                "stage0",
-                "--base-url",
-                base_url,
-                "--model",
-                "local-flash-next",
-                "--reference-model",
-                "qwen3.8-flash-next",
-                "--output-dir",
-                str(out_dir),
-                "--max-docs",
-                "1",
-            ]
+        report, _ = run_stage0_probe(
+            Stage0ProbeConfig(
+                base_url=base_url,
+                model="local-flash-next",
+                reference_model_id="qwen3.8-flash-next",
+                output_dir=out_dir,
+                max_docs=1,
+            )
         )
 
-    assert status == 0
-    capsys.readouterr()
-    report = read_record(Stage0Report, (out_dir / STAGE0_REPORT_FILENAME).read_bytes(), "stage0_report.json")
     assert report.native_repeat_floor.all > 0.02
     assert report.kl_all_net == 0.0
     assert report.status == "GREEN"
 
 
-def test_stage0_insufficient_coverage_fails_red_and_skips_option_a_downgrade(
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def test_stage0_insufficient_coverage_fails_red_and_skips_option_a_downgrade(tmp_path: Path) -> None:
     out_dir = tmp_path / "low-coverage"
     with _mock_stage0_server(
         "qwen3.8-27b",
@@ -399,28 +391,17 @@ def test_stage0_insufficient_coverage_fails_red_and_skips_option_a_downgrade(
         mode="exact",
         fail_after_n=1,
     ) as (base_url, state):
-        status = main(
-            [
-                "accuracy",
-                "stage0",
-                "--base-url",
-                base_url,
-                "--model",
-                "broken-server",
-                "--reference-model",
-                "qwen3.8-27b",
-                "--output-dir",
-                str(out_dir),
-                "--max-docs",
-                "2",
-                "--concurrency",
-                "1",
-            ]
+        report, _ = run_stage0_probe(
+            Stage0ProbeConfig(
+                base_url=base_url,
+                model="broken-server",
+                reference_model_id="qwen3.8-27b",
+                output_dir=out_dir,
+                max_docs=2,
+                concurrency=1,
+            )
         )
 
-    assert status == 0
-    capsys.readouterr()
-    report = read_record(Stage0Report, (out_dir / STAGE0_REPORT_FILENAME).read_bytes(), "stage0_report.json")
     assert report.positions_scored == 1
     assert report.positions_expected == 16
     assert report.positions_skipped == 15

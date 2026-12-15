@@ -69,13 +69,9 @@ class Stage0ProbeConfig(BaseModel, frozen=True):
     api_key: SecretStr | None = None
     bundle_dir: Path | None = None
     output_dir: Path | None = None
-    top_k: int = DEFAULT_STAGE0_TOP_K
     concurrency: int = DEFAULT_STAGE0_CONCURRENCY
     timeout_seconds: float = DEFAULT_STAGE0_TIMEOUT_SECONDS
     max_retries: int = DEFAULT_STAGE0_MAX_RETRIES
-    prompt_cache: bool = True
-    check_self_repeat: bool = False
-    auto_self_repeat_on_red: bool = True
     max_docs: int | None = None
 
     @model_validator(mode="after")
@@ -83,8 +79,6 @@ class Stage0ProbeConfig(BaseModel, frozen=True):
         normalized = normalize_base_url(self.base_url)
         if self.api_key is not None and url_is_cleartext_remote(normalized):
             raise ValueError("refusing to send an API key over cleartext HTTP to a non-loopback host")
-        if self.top_k < 1:
-            raise ValueError("top_k must be at least 1")
         if self.concurrency < 1:
             raise ValueError("concurrency must be at least 1")
         if self.timeout_seconds <= 0.0:
@@ -127,10 +121,8 @@ class _StepProbeClient:
     base_url: str
     model: str
     api_key: SecretStr | None
-    top_k: int
     timeout_seconds: float
     max_retries: int
-    prompt_cache: bool
     _client: httpx.Client
     _lock: threading.Lock
     cost: _CostAccumulator
@@ -142,10 +134,8 @@ class _StepProbeClient:
         base_url: str,
         model: str,
         api_key: SecretStr | None,
-        top_k: int,
         timeout_seconds: float,
         max_retries: int,
-        prompt_cache: bool,
     ) -> _StepProbeClient:
         normalized = normalize_base_url(base_url)
         if api_key is not None and url_is_cleartext_remote(normalized):
@@ -155,10 +145,8 @@ class _StepProbeClient:
             base_url=normalized,
             model=model,
             api_key=api_key,
-            top_k=top_k,
             timeout_seconds=timeout_seconds,
             max_retries=max_retries,
-            prompt_cache=prompt_cache,
             _client=client,
             _lock=threading.Lock(),
             cost=_CostAccumulator(model=model),
@@ -228,17 +216,15 @@ class _StepProbeClient:
             self.cost.request_seconds += elapsed
 
     def probe_step(self, prefix: Stage0Prefix, char_offset: int, token_index: int) -> TokenDistribution | None:
-        """Query top-k logprobs for the single next token after `prefix.text[:char_offset]`."""
+        """Query top-20 logprobs for the single next token after `prefix.text[:char_offset]`."""
         body: JsonObject = {
             "model": self.model,
             "prompt": prefix.text[:char_offset],
             "max_tokens": 1,
             "temperature": 0,
-            "logprobs": self.top_k,
+            "logprobs": DEFAULT_STAGE0_TOP_K,
             "return_tokens_as_token_ids": True,
         }
-        if not self.prompt_cache:
-            body["cache_prompt"] = False
         payload = self._post_completion(body)
 
         usage = payload.get("usage")
@@ -760,10 +746,8 @@ def run_stage0_probe(config: Stage0ProbeConfig) -> tuple[Stage0Report, tuple[Sta
         base_url=config.base_url,
         model=config.model,
         api_key=config.api_key,
-        top_k=config.top_k,
         timeout_seconds=config.timeout_seconds,
         max_retries=config.max_retries,
-        prompt_cache=config.prompt_cache,
     )
     try:
         cand_dists, cost = _collect_pass(client, prefixes, config.concurrency)
@@ -771,7 +755,7 @@ def run_stage0_probe(config: Stage0ProbeConfig) -> tuple[Stage0Report, tuple[Sta
             ref_dists,
             cand_dists,
             prefixes,
-            top_k=config.top_k,
+            top_k=DEFAULT_STAGE0_TOP_K,
         )
         total_skipped = cost.skipped_positions + dropped
         adjusted_cost = (
@@ -790,11 +774,8 @@ def run_stage0_probe(config: Stage0ProbeConfig) -> tuple[Stage0Report, tuple[Sta
             cost=adjusted_cost,
         )
 
-        should_self_repeat = config.check_self_repeat or (
-            initial_report.status == "RED" and not coverage_red and config.auto_self_repeat_on_red
-        )
         final_report = initial_report
-        if should_self_repeat:
+        if initial_report.status == "RED" and not coverage_red:
             cand_dists_pass2, cost2 = _collect_pass(client, prefixes, config.concurrency)
             combined_cost = Stage0Cost(
                 model=adjusted_cost.model,
@@ -811,7 +792,7 @@ def run_stage0_probe(config: Stage0ProbeConfig) -> tuple[Stage0Report, tuple[Sta
             if cand_dists_pass2:
                 try:
                     self_repeat_positions, _ = compare_distributions(
-                        cand_dists, cand_dists_pass2, prefixes, top_k=config.top_k
+                        cand_dists, cand_dists_pass2, prefixes, top_k=DEFAULT_STAGE0_TOP_K
                     )
                 except ValueError:
                     self_repeat_positions = ()

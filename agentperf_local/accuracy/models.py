@@ -618,8 +618,6 @@ class Stage1RunMetadata(BaseModel, frozen=True):
     base_url: str
     reference_model: str | None = None
     max_tasks: int | None = None
-    temperature: float | None = None
-    max_output_tokens: int | None = None
     concurrency: int
     created_utc: str
 

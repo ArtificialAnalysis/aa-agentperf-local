@@ -186,35 +186,28 @@ preserves accuracy relative to a bundled native BF16 reference:
 - **Combined (`accuracy run`) & offline re-scoring (`accuracy score`):** run
   Stage 0 and Stage 1 together, grade IFBench, BFCL, Terminal-Bench 2.1,
   verbosity, and run validity deterministically locally, and grade HLE and
-  Public Omniscience with an LLM judge via `--judge-base-url`, `--judge-model`,
-  and `--judge-api-key-env` (required whenever HLE or Omniscience is scheduled).
-  To match Artificial Analysis methodology, use the canonical AA judge
-  `gpt-5.6-luna` at `medium` reasoning effort (`--judge-base-url
-  https://api.openai.com/v1 --judge-model gpt-5.6-luna --judge-reasoning-effort
-  medium --judge-api-key-env OPENAI_API_KEY`).
+  Public Omniscience with Artificial Analysis's canonical LLM judge
+  (`gpt-5.6-luna` at `medium` reasoning effort on `https://api.openai.com/v1`
+  using `OPENAI_API_KEY`, or override via `--judge-base-url`, `--judge-model`,
+  and `--judge-api-key-env`).
 
 ```console
-export HF_TOKEN=...
-export OPENAI_API_KEY=...
+export HF_TOKEN=...        # required for gated cais/hle
+export OPENAI_API_KEY=...  # canonical AA judge (gpt-5.6-luna @ medium)
 
-uv run agentperf-local accuracy list-refs --verify
+uv run agentperf-local accuracy list-refs
 uv run agentperf-local accuracy run \
   --base-url http://127.0.0.1:8000/v1 \
   --model served-model \
   --reference-model qwen3.8-27b \
   --profile small \
-  --judge-base-url https://api.openai.com/v1 \
-  --judge-model gpt-5.6-luna \
-  --judge-api-key-env OPENAI_API_KEY \
   --output-dir results/accuracy-check
 ```
 
-HLE (`cais/hle`, gated on Hugging Face) and Public Omniscience are fetched at
-runtime and cached under `~/.cache/agentperf-local/accuracy_battery`. Pass
-`--hf-token-env`, local overrides (`--hle-jsonl`, `--omniscience-jsonl`), or
-`--skip-unavailable-evals` to run without remote fetches. For Terminal-Bench
-2.1 on ARM64 hosts, pass `--terminalbench-force-build` or supply native images
-via `--terminalbench-path`.
+HLE (`cais/hle`, gated on Hugging Face) and Public Omniscience
+(`ArtificialAnalysis/AA-Omniscience-Public-v1.1`) are fetched automatically at
+runtime and cached under `~/.cache/agentperf-local/accuracy_battery`. For
+Terminal-Bench 2.1 on ARM64 hosts, pass `--terminalbench-force-build`.
 
 ## Real tool calling
 

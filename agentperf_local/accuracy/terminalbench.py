@@ -47,10 +47,6 @@ class TerminalBenchRunConfig(BaseModel, frozen=True):
     model: str
     output_dir: Path
     api_key: SecretStr | None = None
-    dataset: str | None = None
-    local_dataset_path: Path | None = None
-    agent: str | None = None
-    temperature: float | None = None
     concurrency: int = DEFAULT_TERMINALBENCH_CONCURRENCY
     timeout_seconds: float = DEFAULT_TERMINALBENCH_TIMEOUT_SECONDS
     harbor_bin: str | None = None
@@ -118,11 +114,11 @@ def normalize_harbor_task_name(raw_task_name: str) -> str:
 
 def _warn_if_arm64_without_force_build(config: TerminalBenchRunConfig) -> None:
     arch = platform.machine().lower()
-    if arch in {"arm64", "aarch64"} and not config.force_build and config.local_dataset_path is None:
+    if arch in {"arm64", "aarch64"} and not config.force_build:
         print(
             "warning: running Terminal-Bench 2.1 on ARM64 without --terminalbench-force-build; "
             "7 of 8 pinned images are amd64-only and verifiers may crash under QEMU emulation. "
-            "Pass --terminalbench-force-build or supply native ARM64 images via --terminalbench-path.",
+            "Pass --terminalbench-force-build to build native ARM64 images locally.",
             file=sys.stderr,
         )
 
@@ -136,9 +132,7 @@ def build_harbor_command(
     jobs_dir: Path,
     job_name: str,
     dataset: str = DEFAULT_HARBOR_DATASET,
-    local_dataset_path: Path | None = None,
     agent: str = DEFAULT_HARBOR_AGENT,
-    temperature: float | None = None,
     concurrency: int = DEFAULT_TERMINALBENCH_CONCURRENCY,
     force_build: bool = False,
 ) -> list[str]:
@@ -148,18 +142,12 @@ def build_harbor_command(
     normalized_url = normalize_base_url(base_url)
     clamped_concurrency = max(1, min(concurrency, MAX_HARBOR_CONCURRENCY))
 
-    cmd: list[str] = [*harbor_cmd, "run"]
-    if local_dataset_path is not None:
-        cmd.extend(["--path", str(local_dataset_path)])
-    else:
-        cmd.extend(["--dataset", dataset])
+    cmd: list[str] = [*harbor_cmd, "run", "--dataset", dataset]
     for task_id in task_ids:
         cmd.extend(["--include-task-name", task_id])
     cmd.extend(["--agent", agent])
     cmd.extend(["--model", format_harbor_model(model)])
     cmd.extend(["--ak", f"api_base={normalized_url}"])
-    if temperature is not None:
-        cmd.extend(["--ak", f"temperature={temperature}"])
     if force_build:
         cmd.append("--force-build")
     cmd.extend(
@@ -432,28 +420,19 @@ def run_terminalbench_tasks(
         if not docker_ok:
             raise RuntimeError(
                 f"Terminal-Bench 2.1 requires Docker ({docker_detail}). "
-                "Start Docker, run `--profile small` for HTTP-only checks, or pass `--skip-unavailable-evals`."
+                "Start Docker or run `--profile small` for HTTP-only checks."
             )
         harbor_cmd = resolve_harbor_command(config.harbor_bin)
         if harbor_cmd is None:
             raise RuntimeError(
                 "Terminal-Bench 2.1 requires the Harbor CLI (`harbor` or `uvx` on PATH). "
-                "Install Harbor (`uv tool install harbor` or pass `--harbor-bin <path>`), "
-                "run `--profile small`, or pass `--skip-unavailable-evals`."
+                "Install Harbor (`uv tool install harbor`) or run `--profile small`."
             )
 
         _warn_if_arm64_without_force_build(config)
 
-        dataset_spec = (
-            config.dataset
-            if config.dataset is not None
-            else (manifest.harbor_dataset if manifest is not None else DEFAULT_HARBOR_DATASET)
-        )
-        agent_name = (
-            config.agent
-            if config.agent is not None
-            else (manifest.agent if manifest is not None else DEFAULT_HARBOR_AGENT)
-        )
+        dataset_spec = manifest.harbor_dataset if manifest is not None else DEFAULT_HARBOR_DATASET
+        agent_name = manifest.agent if manifest is not None else DEFAULT_HARBOR_AGENT
         jobs_dir = config.output_dir / TERMINALBENCH_JOBS_DIRNAME
         jobs_dir.mkdir(parents=True, exist_ok=True)
         job_name = f"tb21-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{secrets.token_hex(3)}"
@@ -469,9 +448,7 @@ def run_terminalbench_tasks(
             jobs_dir=jobs_dir,
             job_name=job_name,
             dataset=dataset_spec,
-            local_dataset_path=config.local_dataset_path,
             agent=agent_name,
-            temperature=config.temperature,
             concurrency=config.concurrency,
             force_build=config.force_build,
         )

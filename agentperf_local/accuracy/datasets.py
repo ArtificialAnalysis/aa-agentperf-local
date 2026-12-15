@@ -59,13 +59,11 @@ HLE_SYSTEM_MC = (
 
 
 class DatasetResolutionOptions(BaseModel, frozen=True):
-    """Configure local overrides, cache paths, and HF endpoints for runtime dataset resolution."""
+    """Configure cache paths and Hugging Face endpoints for runtime dataset resolution."""
 
     hle_jsonl: Path | None = None
     omniscience_jsonl: Path | None = None
-    omniscience_repo: str = DEFAULT_OMNISCIENCE_REPO
     cache_dir: Path | None = None
-    hf_token_env: str = DEFAULT_HF_TOKEN_ENV
     hf_token: SecretStr | None = None
     datasets_server_url: str = DEFAULT_HF_DATASETS_SERVER_URL
     hf_hub_url: str = DEFAULT_HF_HUB_BASE_URL
@@ -95,10 +93,10 @@ def resolve_cache_dir(cache_dir: Path | None = None) -> Path:
 
 
 def resolve_hf_token(options: DatasetResolutionOptions) -> SecretStr | None:
-    """Read the Hugging Face token from explicit override, env var, or local HF CLI login."""
+    """Read the Hugging Face token from explicit override, HF_TOKEN env var, or local HF CLI login."""
     if options.hf_token is not None:
         return options.hf_token
-    raw_env = os.environ.get(options.hf_token_env)
+    raw_env = os.environ.get(DEFAULT_HF_TOKEN_ENV)
     if raw_env is not None and raw_env.strip():
         return SecretStr(raw_env.strip())
     stored = huggingface_hub.get_token()
@@ -275,8 +273,8 @@ def _load_omniscience_from_jsonl(path: Path, id_manifest: OmniscienceIdManifest)
 def _hle_auth_error(source_repo: str) -> RuntimeError:
     return RuntimeError(
         f"Hugging Face authentication is required to fetch {source_repo} (gated dataset). "
-        f"Run `hf auth login` and accept the dataset terms at https://huggingface.co/datasets/{source_repo}, "
-        "or pass `--hle-jsonl <path>` with a local copy, or pass `--skip-unavailable-evals`."
+        f"Export HF_TOKEN or run `hf auth login` after accepting the dataset terms at "
+        f"https://huggingface.co/datasets/{source_repo}."
     )
 
 
@@ -308,10 +306,7 @@ def _fetch_hle_from_hf(id_manifest: HleIdManifest, options: DatasetResolutionOpt
                 f"{base_url}/rows",
                 params=params,
                 headers=headers,
-                error_context=(
-                    f"failed to fetch {id_manifest.source_repo} from Hugging Face; "
-                    "pass `--hle-jsonl <path>` or `--skip-unavailable-evals`"
-                ),
+                error_context=f"failed to fetch {id_manifest.source_repo} from Hugging Face",
             )
             if response.status_code in {401, 403}:
                 raise _hle_auth_error(id_manifest.source_repo)
@@ -360,10 +355,8 @@ def _fetch_hle_from_hf(id_manifest: HleIdManifest, options: DatasetResolutionOpt
 
 def _omniscience_unavailable_error(repo: str, version: str, found: int, expected: int) -> RuntimeError:
     return RuntimeError(
-        f"Public Omniscience {version} tasks ({found}/{expected} matched) are not yet available in "
-        f"Hugging Face repo `{repo}` (which may still host an older dataset split). "
-        "Pass `--omniscience-jsonl <path>`, provide a full `--bundle-dir <dir>`, "
-        "or pass `--skip-unavailable-evals`."
+        f"Public Omniscience {version} tasks ({found}/{expected} matched) are not available in "
+        f"Hugging Face repo `{repo}` (which may host an older dataset split)."
     )
 
 
@@ -374,10 +367,7 @@ def _list_hf_repo_data_files(client: httpx.Client, hub_url: str, repo: str, head
         tree_url,
         params={"recursive": "true"},
         headers=headers,
-        error_context=(
-            f"failed to reach Hugging Face repo `{repo}`; "
-            "pass `--omniscience-jsonl <path>` or `--skip-unavailable-evals`"
-        ),
+        error_context=f"failed to reach Hugging Face repo `{repo}`",
     )
     if response.status_code != 200:
         raise RuntimeError(f"Hugging Face returned HTTP {response.status_code} listing `{repo}`: {response.text[:240]}")
@@ -476,7 +466,7 @@ def _fetch_omniscience_from_hf(
     id_manifest: OmniscienceIdManifest,
     options: DatasetResolutionOptions,
 ) -> dict[str, OmniscienceTask]:
-    repo = options.omniscience_repo or id_manifest.source_repo
+    repo = id_manifest.source_repo
     hub_url = options.hf_hub_url.rstrip("/")
     token = resolve_hf_token(options)
     headers = {"User-Agent": MEASURED_USER_AGENT}
@@ -495,10 +485,7 @@ def _fetch_omniscience_from_hf(
                 client,
                 file_url,
                 headers=headers,
-                error_context=(
-                    f"failed to download {filename} from `{repo}`; "
-                    "pass `--omniscience-jsonl <path>` or `--skip-unavailable-evals`"
-                ),
+                error_context=f"failed to download {filename} from `{repo}`",
             )
             if response.status_code != 200:
                 raise RuntimeError(
@@ -588,7 +575,7 @@ def resolve_omniscience_tasks(
         if len(matched) == len(id_manifest.tasks):
             return _ordered_omniscience_tasks(id_manifest, matched)
 
-    repo = opts.omniscience_repo or id_manifest.source_repo
+    repo = id_manifest.source_repo
     cache_path = resolve_cache_dir(opts.cache_dir) / _cache_filename(
         "omniscience_public_150",
         id_manifest.dataset_version,

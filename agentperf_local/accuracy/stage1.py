@@ -57,11 +57,8 @@ class Stage1RunConfig(BaseModel, frozen=True):
     bundle_dir: Path | None = None
     evals: tuple[EvalName, ...] | None = None
     dataset_options: DatasetResolutionOptions | None = None
-    skip_unavailable_evals: bool = False
     concurrency: int = DEFAULT_STAGE1_CONCURRENCY
     max_tasks: int | None = None
-    max_output_tokens: int | None = None
-    temperature: float | None = None
     timeout_seconds: float = DEFAULT_STAGE1_TIMEOUT_SECONDS
     max_retries: int = DEFAULT_STAGE1_MAX_RETRIES
     resume: bool = True
@@ -79,8 +76,6 @@ class Stage1RunConfig(BaseModel, frozen=True):
             raise ValueError("max_retries must be at least 1")
         if self.max_tasks is not None and self.max_tasks < 1:
             raise ValueError("max_tasks must be at least 1")
-        if self.max_output_tokens is not None and self.max_output_tokens < 1:
-            raise ValueError("max_output_tokens must be at least 1")
         return self
 
 
@@ -181,10 +176,6 @@ def _build_chat_request_body(config: Stage1RunConfig, attempt: ScheduledAttempt)
         "messages": messages,
         "stream": False,
     }
-    if config.max_output_tokens is not None:
-        body["max_tokens"] = config.max_output_tokens
-    if config.temperature is not None:
-        body["temperature"] = config.temperature
     if attempt.tools:
         body["tools"] = list(attempt.tools)
         body["tool_choice"] = "auto"
@@ -326,10 +317,8 @@ def validate_stage1_resume(
     profile: BatteryProfile,
     bank_name: str | None = None,
     reference_model: str | None = None,
-    temperature: float | None = None,
-    max_output_tokens: int | None = None,
 ) -> Stage1RunMetadata | None:
-    """Verify an existing Stage 1 checkpoint matches the requested model, profile, bank, and sampling."""
+    """Verify an existing Stage 1 checkpoint matches the requested model, profile, and reference."""
     meta_path = output_dir / STAGE1_META_FILENAME
     responses_path = output_dir / RESPONSES_FILENAME
     if meta_path.is_file():
@@ -343,10 +332,6 @@ def validate_stage1_resume(
             mismatches.append(f"bank {existing_meta.bank_name!r} != {bank_name!r}")
         if existing_meta.reference_model != reference_model:
             mismatches.append(f"reference_model {existing_meta.reference_model!r} != {reference_model!r}")
-        if existing_meta.temperature != temperature:
-            mismatches.append(f"temperature {existing_meta.temperature!r} != {temperature!r}")
-        if existing_meta.max_output_tokens != max_output_tokens:
-            mismatches.append(f"max_output_tokens {existing_meta.max_output_tokens!r} != {max_output_tokens!r}")
         if mismatches:
             details = "; ".join(mismatches)
             raise ValueError(
@@ -389,7 +374,6 @@ async def run_stage1_generation(
             verify_checksums=True,
             evals=config.evals,
             dataset_options=config.dataset_options,
-            skip_unavailable_evals=config.skip_unavailable_evals,
         )
     )
 
@@ -403,8 +387,6 @@ async def run_stage1_generation(
             profile=config.profile,
             bank_name=loaded_bank.manifest.bank_name,
             reference_model=config.reference_model,
-            temperature=config.temperature,
-            max_output_tokens=config.max_output_tokens,
         )
     else:
         for stale_name in (RESPONSES_FILENAME, HLE_GRADES_FILENAME, OMNISCIENCE_GRADES_FILENAME):
@@ -424,8 +406,6 @@ async def run_stage1_generation(
             base_url=normalized_url,
             reference_model=config.reference_model,
             max_tasks=config.max_tasks,
-            temperature=config.temperature,
-            max_output_tokens=config.max_output_tokens,
             concurrency=config.concurrency,
             created_utc=datetime.now(UTC).isoformat(),
         ),
