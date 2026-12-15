@@ -201,7 +201,7 @@
       "model_id": "qwen3.8-27b",
       "reference_label": "qwen3.8-27b-native-bf16",
       "file": "stage1_refs/qwen3.8-27b.json",
-      "sha256": "e74d97e8618d5e11c12328645f5c04847b62b78174dc87029b1b464bec8c5b64",
+      "sha256": "24d0fa9586eb7c4b2371ad18f00b15eefe3bb6b632f6e996e6e1b2e38e8d7c5d",
       "coverage": {
         "hle": 60,
         "ifbench": 60,
@@ -214,11 +214,11 @@
       "model_id": "qwen4-35b-a3b",
       "reference_label": "qwen4-35b-a3b-native-bf16",
       "file": "stage1_refs/qwen4-35b-a3b.json",
-      "sha256": "9d57343e986ca116c87bdee4b5e6bfb028eefd51e3809d284121190593b9f0a8",
+      "sha256": "1b6351557e92df2fa9fd579229d8aa03b1088f6c8f01cbaff93e26db7ddd5401",
       "coverage": {
-        "hle": 24,
-        "ifbench": 24,
-        "omniscience_public": 32,
+        "hle": 60,
+        "ifbench": 60,
+        "omniscience_public": 150,
         "bfcl_single_turn": 25,
         "terminalbench_v2_1": 8
       }
@@ -227,9 +227,9 @@
       "model_id": "qwen3.8-flash-next",
       "reference_label": "qwen3.8-flash-next-native-bf16",
       "file": "stage1_refs/qwen3.8-flash-next.json",
-      "sha256": "0885ec90cd9a38adef54657f6447fe1fc94c0b9cf6e840bc9f4540cba25b8bf3",
+      "sha256": "09bd8385b4a4d9a452df90ac8a81faf8cc539ba1c60bb5bc9699f253c26d7902",
       "coverage": {
-        "hle": 42,
+        "hle": 60,
         "ifbench": 60,
         "omniscience_public": 150,
         "bfcl_single_turn": 25,
@@ -240,9 +240,9 @@
       "model_id": "inkling-2-mini",
       "reference_label": "inkling-2-mini-native-bf16",
       "file": "stage1_refs/inkling-2-mini.json",
-      "sha256": "28e024166da09ee04634775069ee4fca42abf0af5aa5e6fa37eeaa4a9eb56f82",
+      "sha256": "ec9bf098e5cea9d21e12086ab625a2db5c30faed77bc41c19b90dff39dfe2b16",
       "coverage": {
-        "hle": 38,
+        "hle": 60,
         "ifbench": 60,
         "omniscience_public": 150,
         "bfcl_single_turn": 25,

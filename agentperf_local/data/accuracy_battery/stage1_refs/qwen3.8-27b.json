@@ -8,304 +8,304 @@
       "total_tasks": 60,
       "tasks": {
         "6734d8dc5339f30ba329709d": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 2249.0
+          "median_output_tokens": 2625.5
         },
         "66ef663370b6c01c3d20a5d5": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 661.0
+          "median_output_tokens": 856.0
         },
         "678ae26a0b0bc44cadbb173f": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 3914.0
+          "median_output_tokens": 21347.0
         },
         "672aac7a78e0ab15cf86003b": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 5179.0
+          "median_output_tokens": 7563.5
         },
         "670944a7da01179cfbd24ef8": {
-          "n_attempts": 1,
-          "pass_rate": 0.0,
-          "median_output_tokens": 3733.0
+          "n_attempts": 20,
+          "pass_rate": 0.1,
+          "median_output_tokens": 9741.0
         },
         "6713cedd6978edcd74f82863": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 2411.0
+          "median_output_tokens": 2770.5
         },
         "671ebaf92a7c16b748fd2709": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 4705.0
+          "median_output_tokens": 5659.0
         },
         "6701c3cb38b706939b30cb0b": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 3229.0
+          "median_output_tokens": 3215.5
         },
         "6736562a41ab088ba14c2bc3": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 4419.0
+          "median_output_tokens": 4526.0
         },
         "671ff58624e49a0a566a7894": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 949.0
+          "median_output_tokens": 2258.5
         },
         "6723a06c2ed591ecf750d591": {
-          "n_attempts": 1,
+          "n_attempts": 7,
           "pass_rate": 1.0,
-          "median_output_tokens": 18915.0
+          "median_output_tokens": 31378.0
         },
         "6725c3719aac82ce9cf99f23": {
-          "n_attempts": 1,
-          "pass_rate": 1.0,
-          "median_output_tokens": 1936.0
+          "n_attempts": 20,
+          "pass_rate": 0.45,
+          "median_output_tokens": 8206.0
         },
         "672dd4a20576373e76bfcc8b": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 14413.0
+          "median_output_tokens": 27898.0
         },
         "66eb0883f3acd11c70662aff": {
-          "n_attempts": 1,
+          "n_attempts": 2,
           "pass_rate": 0.0,
-          "median_output_tokens": 16833.0
+          "median_output_tokens": 12568.0
         },
         "66f0bc36c6a29a8fa8010813": {
-          "n_attempts": 1,
-          "pass_rate": 0.0,
-          "median_output_tokens": 2618.0
+          "n_attempts": 20,
+          "pass_rate": 0.25,
+          "median_output_tokens": 10847.0
         },
         "66fccb32baca958eff49a086": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 17772.0
+          "median_output_tokens": 21328.0
         },
         "67260ae24ee1765ace1c8a54": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 4777.0
+          "median_output_tokens": 7825.0
         },
         "66ee93ba02314f06feb186cf": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 1215.0
+          "median_output_tokens": 1047.5
         },
         "6720c324083a628a849fcb53": {
-          "n_attempts": 1,
-          "pass_rate": 0.0,
-          "median_output_tokens": 6018.0
+          "n_attempts": 18,
+          "pass_rate": 0.055556,
+          "median_output_tokens": 29661.5
         },
         "66fd4b01b5c28915c8897f6f": {
-          "n_attempts": 81,
+          "n_attempts": 30,
           "pass_rate": 1.0,
-          "median_output_tokens": 5650.0
+          "median_output_tokens": 5560.0
         },
         "6734f24a08351f5bdfd38627": {
-          "n_attempts": 81,
+          "n_attempts": 30,
           "pass_rate": 1.0,
-          "median_output_tokens": 4953.0
+          "median_output_tokens": 4928.0
         },
         "6723658569bb6b9a5a4499b0": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 13840.0
+          "median_output_tokens": 14476.0
         },
         "66f2e7d9384d43333482ba75": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 19974.0
+          "median_output_tokens": 22501.0
         },
         "673a8c2e4e2e35b51a27fafd": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 936.0
+          "median_output_tokens": 772.5
         },
         "66ea6b423082708f0c7163ca": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 10866.0
+          "median_output_tokens": 8546.0
         },
         "6721998686e95ac1054387b3": {
-          "n_attempts": 1,
-          "pass_rate": 0.0,
-          "median_output_tokens": 19065.0
+          "n_attempts": 20,
+          "pass_rate": 0.3,
+          "median_output_tokens": 37593.5
         },
         "673db2b5cafd05346e5ea4b8": {
-          "n_attempts": 1,
-          "pass_rate": 0.0,
-          "median_output_tokens": 3820.0
+          "n_attempts": 20,
+          "pass_rate": 0.1,
+          "median_output_tokens": 3432.5
         },
         "672cdf88f01cb175ca130759": {
-          "n_attempts": 1,
-          "pass_rate": 0.0,
-          "median_output_tokens": 6926.0
+          "n_attempts": 20,
+          "pass_rate": 0.05,
+          "median_output_tokens": 7841.5
         },
         "66e884515ab37f0a7da089bf": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 12387.0
+          "median_output_tokens": 14911.0
         },
         "66ff63baefbb8fab439cda6d": {
-          "n_attempts": 1,
-          "pass_rate": 1.0,
-          "median_output_tokens": 14671.0
+          "n_attempts": 20,
+          "pass_rate": 0.6,
+          "median_output_tokens": 19098.5
         },
         "671f39dcd579cf064f22d3c1": {
-          "n_attempts": 1,
-          "pass_rate": 1.0,
-          "median_output_tokens": 927.0
+          "n_attempts": 20,
+          "pass_rate": 0.95,
+          "median_output_tokens": 1710.5
         },
         "673a8f8f4e2e35b51a27fb03": {
-          "n_attempts": 21,
-          "pass_rate": 0.904762,
-          "median_output_tokens": 19303.0
+          "n_attempts": 20,
+          "pass_rate": 0.9,
+          "median_output_tokens": 19314.0
         },
         "66eea759f76fda99cec44de6": {
-          "n_attempts": 1,
-          "pass_rate": 0.0,
-          "median_output_tokens": 14602.0
+          "n_attempts": 20,
+          "pass_rate": 0.85,
+          "median_output_tokens": 35388.0
         },
         "6737081be1832dff83dd1a09": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 7210.0
+          "median_output_tokens": 12630.5
         },
         "66faccfb44cb2f3b0e1be0ff": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 18281.0
+          "median_output_tokens": 22236.5
         },
         "66f4aa5df382ae9214c8dc9b": {
-          "n_attempts": 81,
+          "n_attempts": 30,
           "pass_rate": 1.0,
-          "median_output_tokens": 9122.0
+          "median_output_tokens": 9763.5
         },
         "67381b2862660a32c77bfe3d": {
-          "n_attempts": 21,
-          "pass_rate": 0.857143,
-          "median_output_tokens": 15789.0
+          "n_attempts": 20,
+          "pass_rate": 0.85,
+          "median_output_tokens": 15335.0
         },
         "672e09b50a85795d0ed2d36e": {
-          "n_attempts": 1,
-          "pass_rate": 1.0,
-          "median_output_tokens": 4725.0
+          "n_attempts": 20,
+          "pass_rate": 0.5,
+          "median_output_tokens": 3350.5
         },
         "67166e91db97533c679d4609": {
-          "n_attempts": 1,
-          "pass_rate": 0.0,
-          "median_output_tokens": 2192.0
+          "n_attempts": 20,
+          "pass_rate": 0.05,
+          "median_output_tokens": 24942.0
         },
         "672555acc27a6276611a3005": {
-          "n_attempts": 1,
-          "pass_rate": 0.0,
-          "median_output_tokens": 3528.0
+          "n_attempts": 20,
+          "pass_rate": 0.05,
+          "median_output_tokens": 5765.0
         },
         "66e939c176b5b4f3e8a369b8": {
-          "n_attempts": 81,
+          "n_attempts": 30,
           "pass_rate": 1.0,
-          "median_output_tokens": 5228.0
+          "median_output_tokens": 5320.0
         },
         "6721044c137d5f8ca61261a5": {
-          "n_attempts": 1,
-          "pass_rate": 0.0,
-          "median_output_tokens": 13492.0
+          "n_attempts": 19,
+          "pass_rate": 0.631579,
+          "median_output_tokens": 39893.0
         },
         "6726669dcb8f46f45799b5a8": {
-          "n_attempts": 21,
-          "pass_rate": 0.857143,
-          "median_output_tokens": 4476.0
+          "n_attempts": 20,
+          "pass_rate": 0.85,
+          "median_output_tokens": 4383.0
         },
         "6731c361932ff1e062488324": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 1.0,
-          "median_output_tokens": 24990.0
+          "median_output_tokens": 33363.5
         },
         "66ec3eb19c00ffe17adfde9f": {
-          "n_attempts": 1,
-          "pass_rate": 0.0,
-          "median_output_tokens": 8087.0
+          "n_attempts": 20,
+          "pass_rate": 0.05,
+          "median_output_tokens": 9057.5
         },
         "671bb1348b80a27571baf0d3": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 4075.0
+          "median_output_tokens": 2661.5
         },
         "66ea12bd86227f91af18b88b": {
-          "n_attempts": 1,
-          "pass_rate": 0.0,
-          "median_output_tokens": 3155.0
+          "n_attempts": 20,
+          "pass_rate": 0.05,
+          "median_output_tokens": 6052.0
         },
         "668828540a642802bdfeadfc": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 17853.0
+          "median_output_tokens": 22234.5
         },
         "670285bc39fbddbbfdaffdfe": {
-          "n_attempts": 1,
-          "pass_rate": 1.0,
-          "median_output_tokens": 4880.0
+          "n_attempts": 20,
+          "pass_rate": 0.9,
+          "median_output_tokens": 8356.0
         },
         "6720cd0acf47ec0733864dd8": {
-          "n_attempts": 1,
-          "pass_rate": 1.0,
-          "median_output_tokens": 5068.0
+          "n_attempts": 20,
+          "pass_rate": 0.35,
+          "median_output_tokens": 17800.0
         },
         "67315c7e7fcf9ea998467bd6": {
-          "n_attempts": 1,
-          "pass_rate": 0.0,
-          "median_output_tokens": 4882.0
+          "n_attempts": 20,
+          "pass_rate": 0.05,
+          "median_output_tokens": 10021.0
         },
         "66fe75c0c12cbe6aeaa26e60": {
-          "n_attempts": 1,
-          "pass_rate": 1.0,
-          "median_output_tokens": 32452.0
+          "n_attempts": 20,
+          "pass_rate": 0.9,
+          "median_output_tokens": 32658.0
         },
         "6722a65a27a5569d0c5f5c0f": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 4983.0
+          "median_output_tokens": 4757.0
         },
         "66e8d3ed713a83e8aeddc2f5": {
-          "n_attempts": 1,
-          "pass_rate": 0.0,
-          "median_output_tokens": 11894.0
+          "n_attempts": 20,
+          "pass_rate": 0.8,
+          "median_output_tokens": 14732.5
         },
         "66f8ab9c89c09a99da336b5b": {
-          "n_attempts": 1,
-          "pass_rate": 0.0,
-          "median_output_tokens": 10778.0
+          "n_attempts": 7,
+          "pass_rate": 0.142857,
+          "median_output_tokens": 58322.0
         },
         "66f6743f2db0dfd3e0b594e7": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 13119.0
+          "median_output_tokens": 13716.0
         },
         "672e50c6b9281732f28aa0f3": {
-          "n_attempts": 1,
-          "pass_rate": 0.0,
-          "median_output_tokens": 13996.0
+          "n_attempts": 20,
+          "pass_rate": 0.15,
+          "median_output_tokens": 13703.0
         },
         "66eae565b2e7406d498f8cc9": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 1.0,
-          "median_output_tokens": 12015.0
+          "median_output_tokens": 16749.5
         },
         "66ee1745f77f20ac4db1fd7b": {
-          "n_attempts": 81,
+          "n_attempts": 30,
           "pass_rate": 1.0,
-          "median_output_tokens": 21595.0
+          "median_output_tokens": 21644.0
         },
         "672c0f1d76fec97ec7555a3a": {
-          "n_attempts": 1,
+          "n_attempts": 20,
           "pass_rate": 0.0,
-          "median_output_tokens": 14318.0
+          "median_output_tokens": 28580.5
         }
       }
     },
@@ -620,1653 +620,1653 @@
       "total_tasks": 150,
       "tasks": {
         "q_4c4704ac0afc4afbac5244e4b9892668": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 1001.0,
+          "median_output_tokens": 980.0,
           "grade_counts": {
             "A": 0,
             "B": 1,
             "C": 0,
-            "D": 4
+            "D": 14
           }
         },
         "q_3d18c5bbba3244b882de1347f348fe99": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 1161.0,
+          "median_output_tokens": 805.0,
           "grade_counts": {
             "A": 0,
-            "B": 1,
+            "B": 3,
             "C": 0,
-            "D": 4
+            "D": 12
           }
         },
         "q_f2cd815e": {
-          "n_attempts": 5,
-          "pass_rate": 0.2,
-          "median_output_tokens": 1048.0,
+          "n_attempts": 15,
+          "pass_rate": 0.333333,
+          "median_output_tokens": 2075.0,
           "grade_counts": {
-            "A": 1,
-            "B": 4,
+            "A": 5,
+            "B": 10,
             "C": 0,
             "D": 0
           }
         },
         "q_82e98ed6ce4f40ce88b551027b9fd226": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 1161.0,
+          "median_output_tokens": 1385.0,
           "grade_counts": {
             "A": 0,
-            "B": 3,
+            "B": 8,
             "C": 0,
-            "D": 2
+            "D": 7
           }
         },
         "q_f27aa52e47974384ab4b5623e6db8f1e": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 852.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
           }
         },
         "q_c44f8760bac1479e98eada12eeac5d82": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 837.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_873b0c798e5e4692825141e78c2e66e1": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 721.0,
+          "median_output_tokens": 817.0,
           "grade_counts": {
             "A": 0,
             "B": 1,
             "C": 0,
-            "D": 19
+            "D": 14
+          }
+        },
+        "q_873b0c798e5e4692825141e78c2e66e1": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 715.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 1,
+            "C": 0,
+            "D": 14
           }
         },
         "q_0e4460df": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 1836.0,
+          "median_output_tokens": 1411.0,
           "grade_counts": {
             "A": 0,
-            "B": 4,
+            "B": 11,
             "C": 0,
-            "D": 1
+            "D": 4
           }
         },
         "q_fa46810eec3a4a5d9b99fa9f0f08e754": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 8959.0,
+          "n_attempts": 15,
+          "pass_rate": 0.266667,
+          "median_output_tokens": 4094.0,
           "grade_counts": {
-            "A": 0,
-            "B": 5,
-            "C": 0,
+            "A": 4,
+            "B": 10,
+            "C": 1,
             "D": 0
           }
         },
         "q_2adb5fbdcd0d49f0a644cfbb143786e8": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 925.0,
+          "median_output_tokens": 900.0,
           "grade_counts": {
             "A": 0,
-            "B": 1,
+            "B": 9,
             "C": 0,
-            "D": 4
+            "D": 6
           }
         },
         "q_4ddfadad45814b16ac0a53b908127301": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 985.0,
+          "median_output_tokens": 969.0,
           "grade_counts": {
             "A": 0,
-            "B": 1,
+            "B": 3,
+            "C": 0,
+            "D": 12
+          }
+        },
+        "q_f990dbeafdb948c9b4590962e5ffe05c": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 950.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 11,
             "C": 0,
             "D": 4
           }
         },
-        "q_f990dbeafdb948c9b4590962e5ffe05c": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 815.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 5,
-            "C": 0,
-            "D": 0
-          }
-        },
         "q_aa64cef7922b48d19deb3ab84a797ce5": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 1549.0,
+          "median_output_tokens": 1110.0,
           "grade_counts": {
             "A": 0,
-            "B": 0,
+            "B": 1,
             "C": 0,
-            "D": 5
+            "D": 14
           }
         },
         "q_67f177974193425b89458f290ee48e85": {
-          "n_attempts": 20,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 853.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 20
+            "D": 15
           }
         },
         "q_a8d962131bc04a1b957d14d2fddb6c9b": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 1715.0,
+          "median_output_tokens": 1582.0,
           "grade_counts": {
             "A": 0,
-            "B": 4,
+            "B": 8,
             "C": 0,
-            "D": 1
+            "D": 7
           }
         },
         "q_ea8f24a36e9c4a2c853142a989af8980": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 999.0,
+          "median_output_tokens": 989.0,
           "grade_counts": {
             "A": 0,
-            "B": 0,
+            "B": 1,
+            "C": 0,
+            "D": 14
+          }
+        },
+        "q_d9761c75d6424ac3a520ccb2d4566936": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 5523.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 10,
             "C": 0,
             "D": 5
           }
         },
-        "q_d9761c75d6424ac3a520ccb2d4566936": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 1213.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 2,
-            "C": 0,
-            "D": 3
-          }
-        },
         "q_2c68544e7dfc49eaa49a0c2185565a7f": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 900.0,
+          "median_output_tokens": 540.0,
           "grade_counts": {
             "A": 0,
-            "B": 5,
+            "B": 15,
             "C": 0,
             "D": 0
           }
         },
         "q_68bd948c5fb54cfda0fcdb89806338fe": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
+          "n_attempts": 15,
+          "pass_rate": 0.133333,
           "median_output_tokens": 849.0,
           "grade_counts": {
-            "A": 0,
-            "B": 1,
-            "C": 2,
-            "D": 2
+            "A": 2,
+            "B": 7,
+            "C": 3,
+            "D": 3
           }
         },
         "q_5870e0ef1a984227a7455edf2b00e93b": {
-          "n_attempts": 20,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 1188.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 20
+            "D": 15
           }
         },
         "q_af9a5a19": {
-          "n_attempts": 35,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 605.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 35
+            "D": 15
           }
         },
         "q_d46dfe4802894eb6a8294642275fd3b6": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 1168.0,
+          "median_output_tokens": 1296.0,
           "grade_counts": {
             "A": 0,
-            "B": 2,
+            "B": 4,
             "C": 0,
-            "D": 3
+            "D": 11
           }
         },
         "q_e734108a9bfc4f4a90fa6d6a52bd183b": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 868.0,
+          "median_output_tokens": 811.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
           }
         },
         "q_c63448ce8d514d3fb5249f6bfda00acf": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 1548.0,
+          "median_output_tokens": 1290.0,
           "grade_counts": {
             "A": 0,
-            "B": 1,
+            "B": 10,
             "C": 0,
-            "D": 4
+            "D": 5
           }
         },
         "q_b901b4ddf66e47d89d30d2a0c5622fb4": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 944.0,
+          "median_output_tokens": 1937.0,
           "grade_counts": {
             "A": 0,
-            "B": 3,
+            "B": 13,
             "C": 0,
             "D": 2
           }
         },
         "q_ece7f2864c034e43b88971e7db918a1a": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.2,
-          "median_output_tokens": 819.0,
+          "median_output_tokens": 1236.0,
           "grade_counts": {
-            "A": 1,
-            "B": 3,
+            "A": 3,
+            "B": 7,
             "C": 0,
-            "D": 1
+            "D": 5
           }
         },
         "q_6632a18a41c0448aad1056c1e8c191ac": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 873.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_a747b49e1d2f448eb16c0cec2a5db7be": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 1039.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_5ad0a48c53b840fdbe82df5d5155f570": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 1255.0,
+          "median_output_tokens": 785.0,
           "grade_counts": {
             "A": 0,
             "B": 2,
             "C": 0,
-            "D": 3
+            "D": 13
+          }
+        },
+        "q_a747b49e1d2f448eb16c0cec2a5db7be": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 947.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_5ad0a48c53b840fdbe82df5d5155f570": {
+          "n_attempts": 15,
+          "pass_rate": 0.066667,
+          "median_output_tokens": 1255.0,
+          "grade_counts": {
+            "A": 1,
+            "B": 7,
+            "C": 0,
+            "D": 7
           }
         },
         "q_b5b88f48": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 13695.0,
+          "median_output_tokens": 9185.0,
           "grade_counts": {
             "A": 0,
-            "B": 5,
+            "B": 14,
             "C": 0,
-            "D": 0
+            "D": 1
           }
         },
         "q_c3387d17": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 2105.0,
+          "median_output_tokens": 2784.0,
           "grade_counts": {
             "A": 0,
-            "B": 5,
+            "B": 14,
             "C": 0,
-            "D": 0
+            "D": 1
           }
         },
         "q_e06c8b5d9f47471a9979c367445f7e8c": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 1371.0,
           "grade_counts": {
             "A": 0,
-            "B": 1,
+            "B": 2,
             "C": 0,
-            "D": 4
+            "D": 13
           }
         },
         "q_4898c8250d4c4435aafbc85bd583a0f6": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 766.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
           }
         },
         "q_b169591f": {
-          "n_attempts": 4,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 1001.5,
+          "median_output_tokens": 1044.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 4
+            "D": 15
           }
         },
         "q_ca152fa588214576b5e7056edda0de6a": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 860.0,
+          "median_output_tokens": 854.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
           }
         },
         "q_bcbc6c71": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 5506.0,
+          "median_output_tokens": 3327.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 13,
+            "C": 0,
+            "D": 2
+          }
+        },
+        "q_f198d69c8f0445e48fcc7563679598c2": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1504.0,
           "grade_counts": {
             "A": 0,
             "B": 5,
             "C": 0,
-            "D": 0
-          }
-        },
-        "q_f198d69c8f0445e48fcc7563679598c2": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 1650.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 2,
-            "C": 0,
-            "D": 3
+            "D": 10
           }
         },
         "q_714f9edafc754df8805d5d8a13cb1edb": {
-          "n_attempts": 5,
-          "pass_rate": 1.0,
-          "median_output_tokens": 683.0,
+          "n_attempts": 15,
+          "pass_rate": 0.866667,
+          "median_output_tokens": 757.0,
           "grade_counts": {
-            "A": 5,
-            "B": 0,
+            "A": 13,
+            "B": 2,
             "C": 0,
             "D": 0
           }
         },
         "q_45b8116451484cf5a0b8692c6637a6ea": {
-          "n_attempts": 20,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 725.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 20
+            "D": 15
           }
         },
         "q_828a5272474348c8a0af0cb81b08dacb": {
-          "n_attempts": 35,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 632.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 35
+            "D": 15
           }
         },
         "q_b80ab328": {
-          "n_attempts": 5,
-          "pass_rate": 0.4,
-          "median_output_tokens": 1152.0,
+          "n_attempts": 15,
+          "pass_rate": 0.266667,
+          "median_output_tokens": 1333.0,
           "grade_counts": {
-            "A": 2,
-            "B": 2,
+            "A": 4,
+            "B": 7,
             "C": 0,
-            "D": 1
+            "D": 4
           }
         },
         "q_89e3c4befe794d4fa30abb5d4ba010d4": {
-          "n_attempts": 20,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 821.0,
+          "median_output_tokens": 839.0,
           "grade_counts": {
             "A": 0,
             "B": 1,
             "C": 0,
-            "D": 19
+            "D": 14
           }
         },
         "q_b41afe1608ec435a8ef722d64dfaf257": {
-          "n_attempts": 20,
+          "n_attempts": 15,
           "pass_rate": 1.0,
           "median_output_tokens": 312.0,
           "grade_counts": {
-            "A": 20,
+            "A": 15,
             "B": 0,
             "C": 0,
             "D": 0
           }
         },
         "q_a9e056d28efe4054bbc6213f2464334a": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 1214.0,
+          "n_attempts": 15,
+          "pass_rate": 0.066667,
+          "median_output_tokens": 1292.0,
           "grade_counts": {
-            "A": 0,
-            "B": 1,
-            "C": 0,
-            "D": 4
+            "A": 1,
+            "B": 2,
+            "C": 1,
+            "D": 11
           }
         },
         "q_0d4f5b4712e64437b62184f879414526": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 1226.0,
+          "median_output_tokens": 1233.0,
           "grade_counts": {
             "A": 0,
             "B": 1,
             "C": 0,
-            "D": 4
+            "D": 14
           }
         },
         "q_d893007aab374350ba894f51ef6d1ce0": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 833.0,
+          "median_output_tokens": 1134.0,
           "grade_counts": {
             "A": 0,
-            "B": 5,
-            "C": 0,
-            "D": 0
-          }
-        },
-        "q_ee40fa44e3ab4ccb977fb0fcceb97bd6": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 809.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 20
-          }
-        },
-        "q_83f0f282": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 1107.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 1,
+            "B": 11,
             "C": 0,
             "D": 4
           }
         },
-        "q_c95bcc48f19b442bbd131809aeff5a3c": {
-          "n_attempts": 5,
+        "q_ee40fa44e3ab4ccb977fb0fcceb97bd6": {
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 1142.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 2,
-            "C": 0,
-            "D": 3
-          }
-        },
-        "q_e2dd850798e84a38858e69e464cf0675": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 894.0,
+          "median_output_tokens": 817.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
+          }
+        },
+        "q_83f0f282": {
+          "n_attempts": 15,
+          "pass_rate": 0.266667,
+          "median_output_tokens": 1080.0,
+          "grade_counts": {
+            "A": 4,
+            "B": 4,
+            "C": 0,
+            "D": 7
+          }
+        },
+        "q_c95bcc48f19b442bbd131809aeff5a3c": {
+          "n_attempts": 15,
+          "pass_rate": 0.066667,
+          "median_output_tokens": 1142.0,
+          "grade_counts": {
+            "A": 1,
+            "B": 3,
+            "C": 0,
+            "D": 11
+          }
+        },
+        "q_e2dd850798e84a38858e69e464cf0675": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1004.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
           }
         },
         "q_a57b71e7de6c4d4895b61ed39e21d61d": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 1.0,
           "median_output_tokens": 1660.0,
           "grade_counts": {
-            "A": 5,
+            "A": 15,
             "B": 0,
             "C": 0,
             "D": 0
           }
         },
         "q_73e4ffb2": {
-          "n_attempts": 5,
-          "pass_rate": 0.8,
-          "median_output_tokens": 710.0,
+          "n_attempts": 15,
+          "pass_rate": 0.533333,
+          "median_output_tokens": 836.0,
           "grade_counts": {
-            "A": 4,
-            "B": 1,
+            "A": 8,
+            "B": 7,
             "C": 0,
             "D": 0
           }
         },
         "q_fd37adfcaa524732b5122d1d473950d2": {
-          "n_attempts": 20,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 709.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 20
+            "D": 15
           }
         },
         "q_0f83a9a579e64043ae6eb24a28447882": {
-          "n_attempts": 35,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 607.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 35
+            "D": 15
           }
         },
         "q_fc561c27a5294572b1a79f2389653319": {
-          "n_attempts": 20,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 874.0,
           "grade_counts": {
             "A": 0,
             "B": 3,
             "C": 0,
-            "D": 17
+            "D": 12
           }
         },
         "q_4cf5336bcab643349255be02aba9a9fd": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 667.0,
+          "median_output_tokens": 925.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
           }
         },
         "q_62e57231": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 9636.0,
+          "median_output_tokens": 5669.0,
           "grade_counts": {
             "A": 0,
-            "B": 5,
-            "C": 0,
-            "D": 0
+            "B": 12,
+            "C": 2,
+            "D": 1
           }
         },
         "q_9d0a7827cf0c46c9bd845cdee11d709c": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 856.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
           }
         },
         "q_e78d1d1c25594dc6b753d345cff992b9": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 623.0,
+          "median_output_tokens": 695.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
           }
         },
         "q_e9785bd8b6ce4b46acc9554c461512e1": {
-          "n_attempts": 35,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 621.0,
+          "median_output_tokens": 629.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 35
+            "D": 15
           }
         },
         "q_44a08923587d4ccd92e11564e1bdbd72": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 728.0,
           "grade_counts": {
             "A": 0,
-            "B": 0,
+            "B": 3,
             "C": 0,
-            "D": 5
+            "D": 12
           }
         },
         "q_f2dd2e07": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.8,
-          "median_output_tokens": 1616.0,
+          "median_output_tokens": 1331.0,
           "grade_counts": {
-            "A": 4,
+            "A": 12,
             "B": 0,
             "C": 0,
-            "D": 1
+            "D": 3
           }
         },
         "q_b928059b": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 11116.0,
+          "median_output_tokens": 7651.0,
           "grade_counts": {
             "A": 0,
-            "B": 5,
+            "B": 15,
             "C": 0,
             "D": 0
           }
         },
         "q_c0f58ce561b8488794f7c4efcee0f17a": {
-          "n_attempts": 20,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 1003.0,
           "grade_counts": {
             "A": 0,
             "B": 2,
             "C": 0,
-            "D": 18
+            "D": 13
           }
         },
         "q_ca4b82068f2e4f938704eecbc3b0ed8e": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 962.0,
+          "median_output_tokens": 1022.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
           }
         },
         "q_b4b82ce968724ecb9cd3ff774a6cde7e": {
-          "n_attempts": 5,
+          "n_attempts": 14,
           "pass_rate": 0.0,
-          "median_output_tokens": 1704.0,
+          "median_output_tokens": 1646.5,
           "grade_counts": {
             "A": 0,
-            "B": 0,
-            "C": 3,
-            "D": 2
+            "B": 4,
+            "C": 6,
+            "D": 4
           }
         },
         "q_26fec2a1dc6148208535c64573b11834": {
-          "n_attempts": 35,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 609.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 35
+            "D": 15
           }
         },
         "q_e667a103c23148549186f5f976fd7518": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 779.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
           }
         },
         "q_625e8985cd414ddca541bff67e22232c": {
-          "n_attempts": 5,
-          "pass_rate": 0.2,
-          "median_output_tokens": 1244.0,
+          "n_attempts": 15,
+          "pass_rate": 0.466667,
+          "median_output_tokens": 1313.0,
           "grade_counts": {
-            "A": 1,
+            "A": 7,
             "B": 0,
             "C": 0,
-            "D": 4
+            "D": 8
           }
         },
         "q_ac2e0a2198134d0cb56d0cab119a271a": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 1.0,
-          "median_output_tokens": 987.0,
+          "median_output_tokens": 1095.0,
           "grade_counts": {
-            "A": 5,
+            "A": 15,
             "B": 0,
             "C": 0,
             "D": 0
           }
         },
         "q_ac763c07": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 3991.0,
+          "n_attempts": 15,
+          "pass_rate": 0.066667,
+          "median_output_tokens": 4308.0,
           "grade_counts": {
-            "A": 0,
-            "B": 5,
+            "A": 1,
+            "B": 14,
             "C": 0,
             "D": 0
           }
         },
         "q_aa5b65e1": {
-          "n_attempts": 20,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 814.0,
+          "median_output_tokens": 807.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 20
+            "D": 15
           }
         },
         "q_ece7e51f742c412eb68e5bcbe37119dc": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 925.0,
+          "median_output_tokens": 917.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
           }
         },
         "q_d5c705775ff141cfaa0e8e831f4c37f1": {
-          "n_attempts": 5,
-          "pass_rate": 1.0,
-          "median_output_tokens": 1702.0,
+          "n_attempts": 15,
+          "pass_rate": 0.866667,
+          "median_output_tokens": 857.0,
           "grade_counts": {
-            "A": 5,
-            "B": 0,
+            "A": 13,
+            "B": 2,
             "C": 0,
             "D": 0
           }
         },
         "q_be711635809341878094116dab2c3220": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 1.0,
-          "median_output_tokens": 1429.0,
+          "median_output_tokens": 1043.0,
           "grade_counts": {
-            "A": 5,
+            "A": 15,
             "B": 0,
             "C": 0,
             "D": 0
           }
         },
         "q_b38ac645": {
-          "n_attempts": 5,
-          "pass_rate": 0.6,
-          "median_output_tokens": 11304.0,
+          "n_attempts": 15,
+          "pass_rate": 0.266667,
+          "median_output_tokens": 4054.0,
           "grade_counts": {
-            "A": 3,
-            "B": 2,
+            "A": 4,
+            "B": 11,
             "C": 0,
             "D": 0
           }
         },
         "q_49e156fdeaf148babc31b55a47ddf2bd": {
-          "n_attempts": 20,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 633.5,
+          "median_output_tokens": 602.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 20
+            "D": 15
           }
         },
         "q_6ae8484b": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 687.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
           }
         },
         "q_8244639f4a924942b435deff35c200ba": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 925.0,
+          "median_output_tokens": 1045.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
           }
         },
         "q_725dca16": {
-          "n_attempts": 20,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 783.0,
+          "median_output_tokens": 775.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 20
+            "D": 15
           }
         },
         "q_329dc6ff873f48c889036b30af1c984f": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 12249.0,
+          "median_output_tokens": 14145.0,
           "grade_counts": {
             "A": 0,
-            "B": 3,
+            "B": 7,
             "C": 0,
-            "D": 2
+            "D": 8
           }
         },
         "q_e9ba8549252f419e9eee47e3cd992139": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 1429.0,
+          "n_attempts": 15,
+          "pass_rate": 0.066667,
+          "median_output_tokens": 1547.0,
           "grade_counts": {
-            "A": 0,
+            "A": 1,
             "B": 1,
-            "C": 1,
-            "D": 3
+            "C": 5,
+            "D": 8
           }
         },
         "q_ac3e4f8ca85e4ed7ab20b87495e84a63": {
-          "n_attempts": 20,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 782.0,
+          "median_output_tokens": 757.0,
           "grade_counts": {
             "A": 0,
             "B": 2,
             "C": 0,
-            "D": 18
+            "D": 13
           }
         },
         "q_a3e0edf7fd634105a80d2f8e8f195359": {
-          "n_attempts": 5,
-          "pass_rate": 1.0,
-          "median_output_tokens": 860.0,
+          "n_attempts": 15,
+          "pass_rate": 0.8,
+          "median_output_tokens": 1150.0,
           "grade_counts": {
-            "A": 5,
+            "A": 12,
             "B": 0,
             "C": 0,
-            "D": 0
+            "D": 3
           }
         },
         "q_9fecc069f1f54231a8e5d34e093b0079": {
-          "n_attempts": 20,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 799.0,
+          "median_output_tokens": 789.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 20
+            "D": 15
           }
         },
         "q_48d8f1f4c5e34e8da4e2c756bb185d60": {
-          "n_attempts": 35,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 640.0,
+          "median_output_tokens": 661.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 35
+            "D": 15
           }
         },
         "q_fc354baa242e4c0cb2ca3707098e99d3": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 689.0,
+          "median_output_tokens": 1027.0,
           "grade_counts": {
             "A": 0,
-            "B": 1,
+            "B": 2,
             "C": 0,
-            "D": 4
+            "D": 13
           }
         },
         "q_f118966f": {
-          "n_attempts": 20,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 686.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 20
+            "D": 15
           }
         },
         "q_d77a5bd2": {
-          "n_attempts": 5,
-          "pass_rate": 0.2,
-          "median_output_tokens": 5659.0,
+          "n_attempts": 15,
+          "pass_rate": 0.133333,
+          "median_output_tokens": 9661.0,
           "grade_counts": {
-            "A": 1,
-            "B": 4,
+            "A": 2,
+            "B": 13,
             "C": 0,
             "D": 0
           }
         },
         "q_f18f589d": {
-          "n_attempts": 20,
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 761.5,
+          "median_output_tokens": 756.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 20
+            "D": 15
           }
         },
         "q_495dc8e7": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 1321.0,
+          "n_attempts": 15,
+          "pass_rate": 0.066667,
+          "median_output_tokens": 1101.0,
           "grade_counts": {
-            "A": 0,
-            "B": 2,
+            "A": 1,
+            "B": 4,
             "C": 0,
-            "D": 3
+            "D": 10
           }
         },
         "q_ec645afd91924098a583628d7bc80c43": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 1104.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_37bdb903917a4f56b3a0510d6debeead": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 990.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 2,
-            "C": 0,
-            "D": 3
-          }
-        },
-        "q_9f9c54ee": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 615.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 20
-          }
-        },
-        "q_301f032d3e0d48a1bb33de6ed86c08e3": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 942.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_846f8be72aa2463281b67c7807d140f0": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 864.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_fe147663": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 9642.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 4,
-            "C": 0,
-            "D": 1
-          }
-        },
-        "q_ba1d57d11674493f9a518b7bc2716e05": {
-          "n_attempts": 5,
-          "pass_rate": 1.0,
-          "median_output_tokens": 3437.0,
-          "grade_counts": {
-            "A": 5,
-            "B": 0,
-            "C": 0,
-            "D": 0
-          }
-        },
-        "q_780ee9983a424186bc7f234ea105287c": {
-          "n_attempts": 5,
-          "pass_rate": 1.0,
-          "median_output_tokens": 2495.0,
-          "grade_counts": {
-            "A": 5,
-            "B": 0,
-            "C": 0,
-            "D": 0
-          }
-        },
-        "q_e140fbe0c3434c32bf0c5fbf7b857492": {
-          "n_attempts": 35,
-          "pass_rate": 0.0,
-          "median_output_tokens": 681.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 35
-          }
-        },
-        "q_0cd88a53": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 684.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_58fbcf04b944466f95b39d414749461f": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 591.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_18604a27abe74ab089aa966bdad7e4ce": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 760.5,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 20
-          }
-        },
-        "q_65f62f39": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 697.5,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 20
-          }
-        },
-        "q_c50df9acd677431a992ee7c6857ebac0": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 746.5,
-          "grade_counts": {
-            "A": 0,
-            "B": 3,
-            "C": 0,
-            "D": 17
-          }
-        },
-        "q_1f639ea547644156968eaa2f83952224": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 1163.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_2d9957db6c974b53b1b9155cc9965dee": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 846.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 1,
-            "C": 0,
-            "D": 19
-          }
-        },
-        "q_5aa501ae9aec4c458ef0945b7d4b5a9d": {
-          "n_attempts": 4,
-          "pass_rate": 0.0,
-          "median_output_tokens": 1733.5,
-          "grade_counts": {
-            "A": 0,
-            "B": 1,
-            "C": 0,
-            "D": 3
-          }
-        },
-        "q_4f9e3a64d5774b22a846dc0b0f155471": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 760.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_afe82e28d7f3485791efbf2bff5035f7": {
-          "n_attempts": 35,
-          "pass_rate": 1.0,
-          "median_output_tokens": 466.0,
-          "grade_counts": {
-            "A": 35,
-            "B": 0,
-            "C": 0,
-            "D": 0
-          }
-        },
-        "q_8a9e4531bf8b43e88c5ad1991206d8f4": {
-          "n_attempts": 5,
-          "pass_rate": 1.0,
-          "median_output_tokens": 1786.0,
-          "grade_counts": {
-            "A": 5,
-            "B": 0,
-            "C": 0,
-            "D": 0
-          }
-        },
-        "q_b029469e2a2f4a85aab29e1bfe9787a0": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 794.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 1,
-            "C": 0,
-            "D": 4
-          }
-        },
-        "q_359c33483c894013a8f758cce46655d8": {
-          "n_attempts": 5,
-          "pass_rate": 0.4,
-          "median_output_tokens": 820.0,
-          "grade_counts": {
-            "A": 2,
-            "B": 3,
-            "C": 0,
-            "D": 0
-          }
-        },
-        "q_67f90da5": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 3916.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 1,
-            "C": 0,
-            "D": 4
-          }
-        },
-        "q_351d048d70dd45d0988e71cbb3263735": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 868.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_6f3c8a446dc145f8bf8c78166b8a5fa8": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 8305.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 4,
-            "C": 0,
-            "D": 1
-          }
-        },
-        "q_76006229d166411780482a95b76e921d": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 1599.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_63d566a599eb443585a189842acdd378": {
-          "n_attempts": 35,
-          "pass_rate": 1.0,
-          "median_output_tokens": 259.0,
-          "grade_counts": {
-            "A": 35,
-            "B": 0,
-            "C": 0,
-            "D": 0
-          }
-        },
-        "q_142183393c9c4c8db18eae9a867efc3a": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 8160.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 5,
-            "C": 0,
-            "D": 0
-          }
-        },
-        "q_bac7672643484cdfaab89ed343254f92": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 749.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 20
-          }
-        },
-        "q_d6b5369d04b437d52ca2b627c3e2efde": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 639.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_f037eefe2a2ff509ccfab97e1e8ed97f": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 786.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 20
-          }
-        },
-        "q_6f59a1a093c918b0f0842dd969915983": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 806.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_2e85718562496df6e3012298dfec838c": {
-          "n_attempts": 35,
-          "pass_rate": 0.0,
-          "median_output_tokens": 729.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 35
-          }
-        },
-        "q_fd45e90b218215b093e76ddc9872b44e": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 776.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 20
-          }
-        },
-        "q_a82edbb3aba27f415a4b7a2aab48ad43": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 692.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 20
-          }
-        },
-        "q_aef415f9212bee1e75218d60358be5dc": {
-          "n_attempts": 35,
-          "pass_rate": 0.0,
-          "median_output_tokens": 736.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 35
-          }
-        },
-        "q_5be6af52e8992509ebff5ae8ff86e84e": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 852.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_833ef51daf8901cd6956851bbe6adc0f": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 860.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 20
-          }
-        },
-        "q_82d2b57ecd36b6a5867c2e1c7f806fe0": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 712.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 1,
-            "C": 0,
-            "D": 4
-          }
-        },
-        "q_887da1bf00d521075bd7ee14667524c8": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 798.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_29dbba682a207f3300c820c20f28df2c": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 892.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_80a07b4a65b189b22909422dfc55ee0e": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 728.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 20
-          }
-        },
-        "q_03351790d086e1a30877b84db360bea7": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 766.5,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 20
-          }
-        },
-        "q_66877994e893f25304671b676cc5b342": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 940.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_925e6a35c16424b4e63c8b3265ede016": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 951.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
           }
         },
-        "q_49b1082a267603c8f87764bbe169951a": {
-          "n_attempts": 5,
-          "pass_rate": 0.2,
-          "median_output_tokens": 1067.0,
-          "grade_counts": {
-            "A": 1,
-            "B": 0,
-            "C": 0,
-            "D": 4
-          }
-        },
-        "q_dc0add74cb465f3b35053d289f659488": {
-          "n_attempts": 5,
+        "q_37bdb903917a4f56b3a0510d6debeead": {
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 906.0,
+          "median_output_tokens": 999.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 6,
+            "C": 0,
+            "D": 9
+          }
+        },
+        "q_9f9c54ee": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 614.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
           }
         },
-        "q_08cbb3beb2e820f6c99cc7560c3c84b1": {
-          "n_attempts": 5,
+        "q_301f032d3e0d48a1bb33de6ed86c08e3": {
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 814.0,
+          "median_output_tokens": 883.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_846f8be72aa2463281b67c7807d140f0": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 892.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_fe147663": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 9642.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 13,
+            "C": 0,
+            "D": 2
+          }
+        },
+        "q_ba1d57d11674493f9a518b7bc2716e05": {
+          "n_attempts": 15,
+          "pass_rate": 1.0,
+          "median_output_tokens": 2270.0,
+          "grade_counts": {
+            "A": 15,
+            "B": 0,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_780ee9983a424186bc7f234ea105287c": {
+          "n_attempts": 15,
+          "pass_rate": 1.0,
+          "median_output_tokens": 1958.0,
+          "grade_counts": {
+            "A": 15,
+            "B": 0,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_e140fbe0c3434c32bf0c5fbf7b857492": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 681.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_0cd88a53": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 739.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_58fbcf04b944466f95b39d414749461f": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 685.0,
           "grade_counts": {
             "A": 0,
             "B": 1,
             "C": 0,
+            "D": 14
+          }
+        },
+        "q_18604a27abe74ab089aa966bdad7e4ce": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 768.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_65f62f39": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 689.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_c50df9acd677431a992ee7c6857ebac0": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 750.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 3,
+            "C": 0,
+            "D": 12
+          }
+        },
+        "q_1f639ea547644156968eaa2f83952224": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1110.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_2d9957db6c974b53b1b9155cc9965dee": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 883.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 1,
+            "C": 0,
+            "D": 14
+          }
+        },
+        "q_5aa501ae9aec4c458ef0945b7d4b5a9d": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1402.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 4,
+            "C": 0,
+            "D": 11
+          }
+        },
+        "q_4f9e3a64d5774b22a846dc0b0f155471": {
+          "n_attempts": 15,
+          "pass_rate": 0.066667,
+          "median_output_tokens": 840.0,
+          "grade_counts": {
+            "A": 1,
+            "B": 1,
+            "C": 0,
+            "D": 13
+          }
+        },
+        "q_afe82e28d7f3485791efbf2bff5035f7": {
+          "n_attempts": 15,
+          "pass_rate": 1.0,
+          "median_output_tokens": 503.0,
+          "grade_counts": {
+            "A": 15,
+            "B": 0,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_8a9e4531bf8b43e88c5ad1991206d8f4": {
+          "n_attempts": 15,
+          "pass_rate": 0.933333,
+          "median_output_tokens": 1499.0,
+          "grade_counts": {
+            "A": 14,
+            "B": 0,
+            "C": 1,
+            "D": 0
+          }
+        },
+        "q_b029469e2a2f4a85aab29e1bfe9787a0": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 804.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 3,
+            "C": 0,
+            "D": 12
+          }
+        },
+        "q_359c33483c894013a8f758cce46655d8": {
+          "n_attempts": 15,
+          "pass_rate": 0.266667,
+          "median_output_tokens": 890.0,
+          "grade_counts": {
+            "A": 4,
+            "B": 7,
+            "C": 0,
             "D": 4
           }
         },
-        "q_2bf59a9c299b7813922a2e0fbabd0dde": {
-          "n_attempts": 5,
+        "q_67f90da5": {
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 1376.0,
+          "median_output_tokens": 738.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 1,
+            "C": 0,
+            "D": 14
+          }
+        },
+        "q_351d048d70dd45d0988e71cbb3263735": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 975.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_6f3c8a446dc145f8bf8c78166b8a5fa8": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 10900.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 13,
+            "C": 0,
+            "D": 2
+          }
+        },
+        "q_76006229d166411780482a95b76e921d": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1078.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_63d566a599eb443585a189842acdd378": {
+          "n_attempts": 15,
+          "pass_rate": 1.0,
+          "median_output_tokens": 258.0,
+          "grade_counts": {
+            "A": 15,
+            "B": 0,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_142183393c9c4c8db18eae9a867efc3a": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 11576.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 15,
+            "C": 0,
+            "D": 0
+          }
+        },
+        "q_bac7672643484cdfaab89ed343254f92": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 762.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_d6b5369d04b437d52ca2b627c3e2efde": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 698.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_f037eefe2a2ff509ccfab97e1e8ed97f": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 785.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_6f59a1a093c918b0f0842dd969915983": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 782.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_2e85718562496df6e3012298dfec838c": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 729.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_fd45e90b218215b093e76ddc9872b44e": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 768.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_a82edbb3aba27f415a4b7a2aab48ad43": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 694.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_aef415f9212bee1e75218d60358be5dc": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 736.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_5be6af52e8992509ebff5ae8ff86e84e": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 864.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_833ef51daf8901cd6956851bbe6adc0f": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 860.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_82d2b57ecd36b6a5867c2e1c7f806fe0": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 870.0,
           "grade_counts": {
             "A": 0,
             "B": 2,
             "C": 0,
-            "D": 3
+            "D": 13
+          }
+        },
+        "q_887da1bf00d521075bd7ee14667524c8": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 813.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_29dbba682a207f3300c820c20f28df2c": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 892.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_80a07b4a65b189b22909422dfc55ee0e": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 728.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_03351790d086e1a30877b84db360bea7": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 770.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_66877994e893f25304671b676cc5b342": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1028.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_925e6a35c16424b4e63c8b3265ede016": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 941.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_49b1082a267603c8f87764bbe169951a": {
+          "n_attempts": 15,
+          "pass_rate": 0.133333,
+          "median_output_tokens": 1365.0,
+          "grade_counts": {
+            "A": 2,
+            "B": 1,
+            "C": 0,
+            "D": 12
+          }
+        },
+        "q_dc0add74cb465f3b35053d289f659488": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 901.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_08cbb3beb2e820f6c99cc7560c3c84b1": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 814.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 2,
+            "C": 0,
+            "D": 13
+          }
+        },
+        "q_2bf59a9c299b7813922a2e0fbabd0dde": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 11948.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 7,
+            "C": 0,
+            "D": 8
           }
         },
         "q_85de0e7b4c47c95700983fd73347f8a2": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 848.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 20
-          }
-        },
-        "q_029a46da4e968507c0aa8b369a905c29": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 846.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 20
-          }
-        },
-        "q_66f41e33525a925b62e90d3b76e900a6": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 773.5,
-          "grade_counts": {
-            "A": 0,
-            "B": 1,
-            "C": 0,
-            "D": 19
-          }
-        },
-        "q_416f504cb6867ab7c73a85bc9848332e": {
-          "n_attempts": 5,
+          "n_attempts": 15,
           "pass_rate": 0.0,
           "median_output_tokens": 851.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
           }
         },
-        "q_4bd47572859505b1dad512f9ae3149d7": {
-          "n_attempts": 5,
+        "q_029a46da4e968507c0aa8b369a905c29": {
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 1088.0,
+          "median_output_tokens": 849.0,
           "grade_counts": {
             "A": 0,
             "B": 0,
             "C": 0,
-            "D": 5
+            "D": 15
           }
         },
-        "q_1855638e092fe5376b14ae3afd12bf72": {
-          "n_attempts": 5,
+        "q_66f41e33525a925b62e90d3b76e900a6": {
+          "n_attempts": 15,
           "pass_rate": 0.0,
-          "median_output_tokens": 923.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_c5d3bb2a3f9f0c82cd0f16b216488cee": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 903.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 5
-          }
-        },
-        "q_40bea7816d6b3c8bbf5c2e4212c11494": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 836.0,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 20
-          }
-        },
-        "q_7d556d4fdf597fc10c580f6b0d026e0f": {
-          "n_attempts": 20,
-          "pass_rate": 0.0,
-          "median_output_tokens": 745.5,
-          "grade_counts": {
-            "A": 0,
-            "B": 0,
-            "C": 0,
-            "D": 20
-          }
-        },
-        "q_3abfcf05b14945ecaa043fbb524a0333": {
-          "n_attempts": 5,
-          "pass_rate": 0.0,
-          "median_output_tokens": 820.0,
+          "median_output_tokens": 755.0,
           "grade_counts": {
             "A": 0,
             "B": 1,
             "C": 0,
-            "D": 4
+            "D": 14
+          }
+        },
+        "q_416f504cb6867ab7c73a85bc9848332e": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 873.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 1,
+            "C": 0,
+            "D": 14
+          }
+        },
+        "q_4bd47572859505b1dad512f9ae3149d7": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 1032.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_1855638e092fe5376b14ae3afd12bf72": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 868.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_c5d3bb2a3f9f0c82cd0f16b216488cee": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 976.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_40bea7816d6b3c8bbf5c2e4212c11494": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 820.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_7d556d4fdf597fc10c580f6b0d026e0f": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 787.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 15
+          }
+        },
+        "q_3abfcf05b14945ecaa043fbb524a0333": {
+          "n_attempts": 15,
+          "pass_rate": 0.0,
+          "median_output_tokens": 752.0,
+          "grade_counts": {
+            "A": 0,
+            "B": 2,
+            "C": 0,
+            "D": 13
           }
         }
       }
@@ -2281,42 +2281,42 @@
           "median_output_tokens": 172.0
         },
         "live_parallel_multiple_5-4-0": {
-          "n_attempts": 26,
+          "n_attempts": 13,
           "pass_rate": 1.0,
           "median_output_tokens": 160.0
         },
         "parallel_25": {
-          "n_attempts": 26,
+          "n_attempts": 13,
           "pass_rate": 1.0,
           "median_output_tokens": 153.0
         },
         "live_parallel_multiple_15-13-0": {
-          "n_attempts": 26,
+          "n_attempts": 13,
           "pass_rate": 1.0,
           "median_output_tokens": 153.0
         },
         "live_parallel_14-10-0": {
-          "n_attempts": 26,
+          "n_attempts": 13,
           "pass_rate": 1.0,
           "median_output_tokens": 173.0
         },
         "parallel_195": {
-          "n_attempts": 26,
+          "n_attempts": 13,
           "pass_rate": 1.0,
           "median_output_tokens": 152.0
         },
         "live_parallel_multiple_22-19-0": {
-          "n_attempts": 26,
+          "n_attempts": 13,
           "pass_rate": 1.0,
           "median_output_tokens": 134.0
         },
         "live_parallel_1-0-1": {
-          "n_attempts": 26,
+          "n_attempts": 13,
           "pass_rate": 1.0,
           "median_output_tokens": 191.0
         },
         "live_parallel_7-3-1": {
-          "n_attempts": 26,
+          "n_attempts": 13,
           "pass_rate": 1.0,
           "median_output_tokens": 159.0
         },
@@ -2326,7 +2326,7 @@
           "median_output_tokens": 253.0
         },
         "parallel_multiple_66": {
-          "n_attempts": 26,
+          "n_attempts": 13,
           "pass_rate": 1.0,
           "median_output_tokens": 252.0
         },
@@ -2351,7 +2351,7 @@
           "median_output_tokens": 227.0
         },
         "parallel_multiple_144": {
-          "n_attempts": 26,
+          "n_attempts": 13,
           "pass_rate": 1.0,
           "median_output_tokens": 313.0
         },
@@ -2386,17 +2386,17 @@
           "median_output_tokens": 641.0
         },
         "simple_python_283": {
-          "n_attempts": 26,
+          "n_attempts": 13,
           "pass_rate": 0.923077,
           "median_output_tokens": 105.0
         },
         "multiple_196": {
-          "n_attempts": 26,
+          "n_attempts": 13,
           "pass_rate": 1.0,
           "median_output_tokens": 107.0
         },
         "simple_python_352": {
-          "n_attempts": 26,
+          "n_attempts": 13,
           "pass_rate": 1.0,
           "median_output_tokens": 134.0
         }
@@ -2407,44 +2407,44 @@
       "total_tasks": 8,
       "tasks": {
         "mteb-retrieve": {
-          "n_attempts": 3,
-          "pass_rate": 0.333333,
-          "median_output_tokens": 9668.0
+          "n_attempts": 13,
+          "pass_rate": 0.230769,
+          "median_output_tokens": 7849.0
         },
         "fix-code-vulnerability": {
-          "n_attempts": 29,
+          "n_attempts": 13,
           "pass_rate": 1.0,
-          "median_output_tokens": 6815.0
+          "median_output_tokens": 7229.0
         },
         "log-summary-date-ranges": {
-          "n_attempts": 16,
+          "n_attempts": 13,
           "pass_rate": 1.0,
-          "median_output_tokens": 10678.0
+          "median_output_tokens": 10335.0
         },
         "vulnerable-secret": {
-          "n_attempts": 29,
+          "n_attempts": 13,
           "pass_rate": 1.0,
           "median_output_tokens": 7093.0
         },
         "nginx-request-logging": {
-          "n_attempts": 3,
-          "pass_rate": 0.666667,
-          "median_output_tokens": 12648.0
+          "n_attempts": 13,
+          "pass_rate": 0.923077,
+          "median_output_tokens": 38955.0
         },
         "sqlite-with-gcov": {
-          "n_attempts": 3,
-          "pass_rate": 0.666667,
-          "median_output_tokens": 12293.0
+          "n_attempts": 13,
+          "pass_rate": 0.923077,
+          "median_output_tokens": 7697.0
         },
         "kv-store-grpc": {
-          "n_attempts": 16,
+          "n_attempts": 13,
           "pass_rate": 1.0,
-          "median_output_tokens": 4194.0
+          "median_output_tokens": 4189.0
         },
         "constraints-scheduling": {
-          "n_attempts": 16,
+          "n_attempts": 13,
           "pass_rate": 1.0,
-          "median_output_tokens": 13855.5
+          "median_output_tokens": 13636.0
         }
       }
     }
