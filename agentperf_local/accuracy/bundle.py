@@ -220,7 +220,7 @@ def _load_jsonl_tasks[TaskModel: (HleTask, IfbenchTask, OmniscienceTask, BfclTas
     return _slice_profile_tasks(tasks, spec.count, profile, spec.file)
 
 
-def _slice_profile_tasks[TaskModel: (HleTask, IfbenchTask, OmniscienceTask, BfclTask)](
+def _slice_profile_tasks[TaskModel: (HleTask, IfbenchTask, OmniscienceTask, BfclTask, TerminalBenchTaskIdEntry)](
     tasks: tuple[TaskModel, ...],
     count: int,
     profile: BatteryProfile,
@@ -341,12 +341,7 @@ def load_stage1_bank(
     if "terminalbench_v2_1" in selected_evals and tb_spec is not None:
         tb_path = _resolve_relative_path(root, tb_spec.file)
         terminalbench_manifest = read_record(TerminalBenchIdManifest, tb_path.read_bytes(), str(tb_path))
-        if len(terminalbench_manifest.tasks) < tb_spec.count:
-            raise ValueError(
-                f"{tb_spec.file}: profile {profile} requires {tb_spec.count} tasks, "
-                f"found {len(terminalbench_manifest.tasks)}"
-            )
-        terminalbench_tasks = terminalbench_manifest.tasks[: tb_spec.count]
+        terminalbench_tasks = _slice_profile_tasks(terminalbench_manifest.tasks, tb_spec.count, profile, tb_spec.file)
 
     attempts: list[ScheduledAttempt] = []
 

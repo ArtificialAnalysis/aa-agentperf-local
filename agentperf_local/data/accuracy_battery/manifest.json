@@ -45,7 +45,7 @@
         "requires_docker": true,
         "count": 8,
         "repeats": 1,
-        "sha256": "1e2af203d967dd3bcce92675e99c75b8433cb639b852fb4320ad55ea150ec5f3"
+        "sha256": "148b092b4ce6eddc4d965f8c9539eddf8762ef7777e673576e551ab0ab388766"
       }
     },
     "small_local": {
@@ -82,6 +82,15 @@
         "count": 25,
         "repeats": 1,
         "sha256": "da3205305a55626890fc9cb48751848e47c69f29327347abd3b84bec407467b2"
+      },
+      "terminalbench_v2_1": {
+        "file": "terminalbench_8_ids.json",
+        "distribution": "harbor",
+        "source_repo": "terminal-bench/terminal-bench-2-1@6",
+        "requires_docker": true,
+        "count": 3,
+        "repeats": 1,
+        "sha256": "148b092b4ce6eddc4d965f8c9539eddf8762ef7777e673576e551ab0ab388766"
       }
     }
   },

@@ -182,7 +182,8 @@ preserves accuracy relative to a bundled native BF16 reference:
   checkpointing and resume. The `standard` profile runs 303 tasks / 423 attempts
   across HLE, IFBench, Public Omniscience, single-turn BFCL, and 8 frozen
   Terminal-Bench 2.1 coding tasks via Harbor and Docker. The `small` profile
-  runs 190 HTTP-only attempts with no Docker requirement.
+  runs 193 tasks / 193 attempts (including the 3 lowest-cost, highest-pass-rate
+  Terminal-Bench 2.1 tasks).
 - **Combined (`accuracy run`) & offline re-scoring (`accuracy score`):** run
   Stage 0 and Stage 1 together, grade IFBench, BFCL, Terminal-Bench 2.1,
   verbosity, and run validity deterministically locally, and grade HLE and

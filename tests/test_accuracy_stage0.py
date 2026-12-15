@@ -185,7 +185,9 @@ def test_list_refs_verifies_bundled_manifest_and_checksums(capsys: pytest.Captur
     assert output["profiles"]["standard"]["bfcl_single_turn"]["distribution"] == "bundled"
     assert output["profiles"]["standard"]["terminalbench_v2_1"]["distribution"] == "harbor"
     assert output["profiles"]["standard"]["terminalbench_v2_1"]["requires_docker"] is True
-    assert output["profiles"]["small"]["terminalbench_v2_1"] is None
+    assert output["profiles"]["standard"]["terminalbench_v2_1"]["count"] == 8
+    assert output["profiles"]["small"]["terminalbench_v2_1"]["distribution"] == "harbor"
+    assert output["profiles"]["small"]["terminalbench_v2_1"]["count"] == 3
     ref0_ids = [entry["model_id"] for entry in output["stage0_references"]]
     ref1_ids = [entry["model_id"] for entry in output["stage1_references"]]
     expected_models = {"qwen3.8-27b", "qwen4-35b-a3b", "qwen3.8-flash-next", "inkling-2-mini"}

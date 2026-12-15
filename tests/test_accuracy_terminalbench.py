@@ -63,7 +63,10 @@ def test_terminalbench_manifest_profiles_and_stage1_refs() -> None:
     assert manifest.profiles.standard_local.terminalbench_v2_1.distribution == "harbor"
     assert manifest.profiles.standard_local.terminalbench_v2_1.count == 8
     assert manifest.profiles.standard_local.terminalbench_v2_1.requires_docker is True
-    assert manifest.profiles.small_local.terminalbench_v2_1 is None
+    assert manifest.profiles.small_local.terminalbench_v2_1 is not None
+    assert manifest.profiles.small_local.terminalbench_v2_1.distribution == "harbor"
+    assert manifest.profiles.small_local.terminalbench_v2_1.count == 3
+    assert manifest.profiles.small_local.terminalbench_v2_1.requires_docker is True
 
     tb_manifest = load_terminalbench_id_manifest(verify_checksums=True)
     assert tb_manifest.dataset_version == "2.1"
@@ -77,8 +80,13 @@ def test_terminalbench_manifest_profiles_and_stage1_refs() -> None:
     assert tuple(task.id_aa for task in standard_tb_only.terminalbench_tasks) == EXPECTED_TB_TASK_IDS
     assert standard_tb_only.attempts == ()
 
-    with pytest.raises(ValueError, match="does not include eval"):
-        load_stage1_bank("small", evals=("ifbench", "bfcl_single_turn", "terminalbench_v2_1"))
+    small_tb_only = load_stage1_bank("small", evals=("terminalbench_v2_1",))
+    assert tuple(task.id_aa for task in small_tb_only.terminalbench_tasks) == (
+        "fix-code-vulnerability",
+        "vulnerable-secret",
+        "kv-store-grpc",
+    )
+    assert small_tb_only.attempts == ()
 
     forbidden_keys = {"user_prompt", "system_prompt", "question", "problem", "gold_answer", "answer"}
     for ref_entry in manifest.stage1_references:
@@ -282,7 +290,7 @@ def test_missing_docker_raises_and_skips_cleanly_with_flag(
         model="local-qwen",
         output_dir=tmp_path / "no-docker",
     )
-    with pytest.raises(RuntimeError, match=r"Docker.*--profile small"):
+    with pytest.raises(RuntimeError, match=r"Docker.*--evals"):
         run_terminalbench_tasks(config, tb_manifest.tasks[:1], manifest=tb_manifest)
 
     out_dir = tmp_path / "cli-no-docker"
@@ -303,7 +311,7 @@ def test_missing_docker_raises_and_skips_cleanly_with_flag(
         ]
     )
     assert status == 1
-    assert "--profile small" in capsys.readouterr().err
+    assert "--evals" in capsys.readouterr().err
 
 
 def _synthetic_tb_ref() -> Stage1ReferenceBundle:

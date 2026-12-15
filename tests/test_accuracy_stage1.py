@@ -569,6 +569,8 @@ def test_accuracy_run_stage0_stage1_submission_and_local_judge(
                 str(out_dir),
                 "--profile",
                 "small",
+                "--evals",
+                "hle,ifbench,omniscience_public,bfcl_single_turn",
                 "--judge-base-url",
                 base_url,
                 "--judge-api-key-env",

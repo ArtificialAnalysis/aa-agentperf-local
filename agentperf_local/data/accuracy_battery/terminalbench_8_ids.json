@@ -16,7 +16,7 @@
     {
       "id_aa": "fix-code-vulnerability",
       "rank": 1,
-      "small_slice": false,
+      "small_slice": true,
       "cross_model_median_tokens": 7264.5
     },
     {
@@ -28,7 +28,7 @@
     {
       "id_aa": "vulnerable-secret",
       "rank": 3,
-      "small_slice": false,
+      "small_slice": true,
       "cross_model_median_tokens": 8867.0
     },
     {
@@ -46,7 +46,7 @@
     {
       "id_aa": "kv-store-grpc",
       "rank": 6,
-      "small_slice": false,
+      "small_slice": true,
       "cross_model_median_tokens": 7787.3
     },
     {

@@ -420,13 +420,15 @@ def run_terminalbench_tasks(
         if not docker_ok:
             raise RuntimeError(
                 f"Terminal-Bench 2.1 requires Docker ({docker_detail}). "
-                "Start Docker or run `--profile small` for HTTP-only checks."
+                "Start Docker, or pass `--evals hle,ifbench,omniscience_public,bfcl_single_turn` "
+                "to run HTTP evals only."
             )
         harbor_cmd = resolve_harbor_command(config.harbor_bin)
         if harbor_cmd is None:
             raise RuntimeError(
                 "Terminal-Bench 2.1 requires the Harbor CLI (`harbor` or `uvx` on PATH). "
-                "Install Harbor (`uv tool install harbor`) or run `--profile small`."
+                "Install Harbor (`uv tool install harbor`), "
+                "or pass `--evals hle,ifbench,omniscience_public,bfcl_single_turn`."
             )
 
         _warn_if_arm64_without_force_build(config)

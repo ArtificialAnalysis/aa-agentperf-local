@@ -450,8 +450,8 @@ def _add_accuracy_stage1_flags(parser: argparse.ArgumentParser) -> None:
         choices=BATTERY_PROFILES,
         default="standard",
         help=(
-            "public accuracy battery profile: standard (303 tasks / 423 attempts, includes Terminal-Bench 2.1 "
-            "via Docker) or small (190 attempts, HTTP-only)"
+            "public accuracy battery profile: standard (303 tasks / 423 attempts, incl. 8 Terminal-Bench 2.1 tasks) "
+            "or small (193 tasks / 193 attempts, incl. 3 Terminal-Bench 2.1 tasks)"
         ),
     )
     parser.add_argument(
