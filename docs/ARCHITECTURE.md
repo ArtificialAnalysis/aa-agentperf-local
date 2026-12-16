@@ -79,8 +79,9 @@ repository root; a wheel carries a copy under `data/recipes/`.
   concurrency one. Each request carries the full prior conversation.
 - **Full context at batch 1.** A full run serves 65,536 tokens with one active
   sequence. Anything less is reduced and not comparable. More is still full.
-- **Exact output lengths.** The default `exact` policy sends `ignore_eos` so
-  every turn generates its recorded token count. A server that drops it cannot
+- **Exact output lengths.** The default `exact` policy sends `ignore_eos` and
+  `min_tokens` equal to `max_tokens` so every turn generates its recorded token
+  count without sampling EOS early. A server that drops or rejects them cannot
   run `exact`. The CLI `run` refuses such a server and names
   `--output-token-policy recorded`. The one exception is Ollama with no policy
   given: `run` switches to `recorded` and warns. The TUI switches to `recorded`

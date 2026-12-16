@@ -72,7 +72,7 @@ class LocalSseServer:
         served_context_tokens: int | None = None,
         owned_by: str | None = None,
         honours_ignore_eos: bool = True,
-        rejects_ignore_eos: bool = False,
+        rejected_field: Literal["ignore_eos", "min_tokens"] | None = None,
         rejects_ignore_eos_with_tools: bool = False,
         tool_choice_none_breaks: Literal["prompt", "length"] | None = None,
         unavailable_first_request: bool = False,
@@ -82,9 +82,9 @@ class LocalSseServer:
     ) -> None:
         self._responses = responses if responses is not None else (chunks,)
         # A server that drops ignore_eos, as Ollama does, serves the script unchanged; a
-        # strict gateway refuses any request that carries the field.
+        # strict gateway refuses any request that carries the configured rejected field.
         self._honours_ignore_eos = honours_ignore_eos
-        self._rejects_ignore_eos = rejects_ignore_eos
+        self._rejected_field = rejected_field
         # A server can refuse ignore_eos on a request with tools, as llama.cpp from b12489
         # does. tool_choice none can break the rescue: a template may render it with
         # another prompt length, or a server may stop early under it.
@@ -155,8 +155,8 @@ class LocalSseServer:
         """Return the JSON answer for a request that consumes no scripted stream, else None.
 
         The TUI's server check lands on GET /models, the Ollama check on GET /api/version
-        and GET /api/tags, and a strict gateway refuses a completion that carries ignore_eos
-        before any generation happens.
+        and GET /api/tags, and a strict gateway refuses a completion that carries a
+        rejected exact-policy field before any generation happens.
         """
         if request.method == "GET" and request.path.endswith("/models"):
             return _json_response(self._models_response(), keep_alive=self._keep_alive)
@@ -168,8 +168,12 @@ class LocalSseServer:
                 return _json_response(orjson.dumps(tags), keep_alive=self._keep_alive)
             body = orjson.dumps({"error": "not found"})
             return _json_response(body, status=HTTP_NOT_FOUND, keep_alive=self._keep_alive)
-        if self._rejects_ignore_eos and request.asks_ignore_eos:
-            body = orjson.dumps({"error": {"message": "unknown field: ignore_eos"}})
+        if (
+            self._rejected_field is not None
+            and request.body_json is not None
+            and self._rejected_field in request.body_json
+        ):
+            body = orjson.dumps({"error": {"message": f"unknown field: {self._rejected_field}"}})
             return _json_response(body, status=HTTP_BAD_REQUEST, keep_alive=self._keep_alive)
         if self._unavailable_first_request and len(self.requests) == 1:
             body = orjson.dumps({"error": {"message": "server busy"}})

@@ -13,7 +13,13 @@ import pytest
 from agentperf_local.client.protocol import CompletionResult, RawRead
 from agentperf_local.client.request import CompletionRequest
 from agentperf_local.common.models import replace_fields
-from agentperf_local.replay.config import OutputTokenPolicy, RunConfig, ToolReplayMode
+from agentperf_local.replay.config import (
+    STANDARD_MIN_P,
+    STANDARD_TOP_K,
+    OutputTokenPolicy,
+    RunConfig,
+    ToolReplayMode,
+)
 from agentperf_local.replay.runner import (
     ImageProbe,
     LiveToolEnvironment,
@@ -214,6 +220,7 @@ async def test_run_manifest_executes_every_turn_once_in_source_order(
         (("top_k", 20), ("min_p", 0.0)),
         (("top_k", 20), ("min_p", 0.0)),
     ]
+    assert all("ignore_eos" not in request.body() and "min_tokens" not in request.body() for request in client.requests)
     assert [turn.error for turn in result.turns] == [None, "RuntimeError: synthetic request failure", None]
     assert [turn.metrics.output_tokens if turn.metrics is not None else None for turn in result.turns] == [2, None, 2]
     assert [replay.replayed_duration_ms for turn in result.turns for replay in turn.tool_replays] == pytest.approx(
@@ -367,15 +374,28 @@ def _write_single_task_manifest(tmp_path: Path, rows: list[TraceRow]) -> Path:
     return manifest_path
 
 
-async def test_exact_policy_asks_for_each_recorded_length_with_eos_ignored(tmp_path: Path) -> None:
-    """The default policy pins every request to its recorded length; the fake serves exactly that."""
+@pytest.mark.parametrize(
+    ("max_output_tokens", "expected_lengths"),
+    [(EXACT_CONFIG.max_output_tokens, [5, 6, 7]), (6, [5, 6, 6])],
+    ids=("recorded-lengths", "capped-by-config"),
+)
+async def test_exact_policy_asks_for_each_recorded_length_with_eos_ignored(
+    tmp_path: Path, max_output_tokens: int, expected_lengths: list[int]
+) -> None:
+    """The default policy pins every request to its effective length and keeps sampling extras."""
     client = _FakeClient(response=_exact_response(7, "length"), failure_call=None)
+    config = replace_fields(EXACT_CONFIG, max_output_tokens=max_output_tokens)
 
-    result = await run_manifest(_write_replay(tmp_path), EXACT_CONFIG, client=client, token_counter=_FakeTokenCounter())
+    result = await run_manifest(_write_replay(tmp_path), config, client=client, token_counter=_FakeTokenCounter())
 
-    assert EXACT_CONFIG.output_token_policy == "exact"
-    assert [request.max_tokens for request in client.requests] == [5, 6, 7]
+    assert config.output_token_policy == "exact"
+    assert [request.max_tokens for request in client.requests] == expected_lengths
     assert all(request.body()["ignore_eos"] is True for request in client.requests)
+    assert [request.body()["min_tokens"] for request in client.requests] == expected_lengths
+    assert all(
+        request.body()["top_k"] == STANDARD_TOP_K and request.body()["min_p"] == STANDARD_MIN_P
+        for request in client.requests
+    )
     assert len(result.turns) == 3
 
 
