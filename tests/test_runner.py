@@ -367,24 +367,40 @@ def _write_single_task_manifest(tmp_path: Path, rows: list[TraceRow]) -> Path:
     return manifest_path
 
 
-async def test_exact_policy_asks_for_each_recorded_length_with_eos_ignored(tmp_path: Path) -> None:
-    """The default policy pins every request to its recorded length; the fake serves exactly that."""
+@pytest.mark.parametrize(
+    ("max_output_tokens", "expected_lengths"),
+    [(EXACT_CONFIG.max_output_tokens, [5, 6, 7]), (6, [5, 6, 6])],
+    ids=("recorded-lengths", "capped-by-config"),
+)
+async def test_exact_policy_asks_for_each_recorded_length_with_eos_ignored(
+    tmp_path: Path, max_output_tokens: int, expected_lengths: list[int]
+) -> None:
+    """The default policy pins every request to its effective length and keeps sampling extras."""
     client = _FakeClient(response=_exact_response(7, "length"), failure_call=None)
+    config = replace_fields(EXACT_CONFIG, max_output_tokens=max_output_tokens, tool_choice="none")
 
-    result = await run_manifest(_write_replay(tmp_path), EXACT_CONFIG, client=client, token_counter=_FakeTokenCounter())
+    result = await run_manifest(_write_replay(tmp_path), config, client=client, token_counter=_FakeTokenCounter())
 
-    assert EXACT_CONFIG.output_token_policy == "exact"
-    assert [request.max_tokens for request in client.requests] == [5, 6, 7]
+    assert config.output_token_policy == "exact"
+    assert [request.max_tokens for request in client.requests] == expected_lengths
     assert all(request.body()["ignore_eos"] is True for request in client.requests)
-    assert [request.body()["min_tokens"] for request in client.requests] == [5, 6, 7]
+    assert [request.body()["min_tokens"] for request in client.requests] == expected_lengths
+    assert all(
+        request.body()["top_k"] == 20 and request.body()["min_p"] == 0.0 and request.body()["tool_choice"] == "none"
+        for request in client.requests
+    )
     assert len(result.turns) == 3
 
 
-async def test_recorded_policy_leaves_end_of_sequence_to_the_server(tmp_path: Path) -> None:
-    """Only the exact policy forces the length; recorded caps it and lets the model stop."""
+@pytest.mark.parametrize("policy", ["recorded", "fixed"])
+async def test_non_exact_policies_leave_end_of_sequence_to_the_server(
+    tmp_path: Path, policy: OutputTokenPolicy
+) -> None:
+    """Only the exact policy forces the length; recorded and fixed cap it and let the model stop."""
     client = _FakeClient(response=_exact_response(7, "length"), failure_call=None)
+    config = replace_fields(ISOLATION_OFF_CONFIG, output_token_policy=policy)
 
-    await run_manifest(_write_replay(tmp_path), ISOLATION_OFF_CONFIG, client=client, token_counter=_FakeTokenCounter())
+    await run_manifest(_write_replay(tmp_path), config, client=client, token_counter=_FakeTokenCounter())
 
     assert all("ignore_eos" not in request.body() for request in client.requests)
     assert all("min_tokens" not in request.body() for request in client.requests)

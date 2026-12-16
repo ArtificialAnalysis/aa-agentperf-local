@@ -99,6 +99,7 @@ def probe_request(
         model=model,
         tools=tools,
         max_tokens=max_tokens,
+        min_tokens=max_tokens if ignore_eos else None,
         reasoning_effort="low",
         temperature=0.0,
         top_p=1.0,
@@ -357,7 +358,7 @@ def _json_object_answer(response: httpx.Response) -> JsonObject | None:
 
 
 def ignore_eos_probe_request(model: str, *, ignore_eos: bool) -> CompletionRequest:
-    """Build the one-word probe, with or without the field under test."""
+    """Build the one-word probe, with or without the exact-policy fields under test."""
     return probe_request(
         model=model,
         messages=({"role": "user", "content": IGNORE_EOS_PROBE_PROMPT},),

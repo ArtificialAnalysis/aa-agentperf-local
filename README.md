@@ -156,10 +156,10 @@ Use your server's base URL and the model name it reports:
 | vLLM | `http://127.0.0.1:8000/v1` |
 | SGLang | `http://127.0.0.1:30000/v1` |
 
-The `exact` policy sends `ignore_eos`, which is not part of the OpenAI API.
-Before the replay, `run` and `managed-run` check that the server honors it. If
-it does not, they stop and name the flag to change. The TUI switches to the
-`recorded` policy instead and says so.
+The `exact` policy sends `ignore_eos` and `min_tokens` (equal to `max_tokens`),
+which are not part of the OpenAI API. Before the replay, `run` and `managed-run`
+check that the server honors them. If it does not, they stop and name the flag
+to change. The TUI switches to the `recorded` policy instead and says so.
 
 **Ollama cannot honor `ignore_eos`.** The tool detects Ollama before the run
 and warns you. The run then uses the `recorded` policy, which lets the model

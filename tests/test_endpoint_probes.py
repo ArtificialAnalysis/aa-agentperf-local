@@ -50,27 +50,28 @@ SSE_NO_USAGE_RESPONSE = (
 
 
 @pytest.mark.parametrize(
-    ("chunks", "honours_ignore_eos", "rejects_ignore_eos", "status", "expected_support", "expected_requests"),
+    ("chunks", "honours_ignore_eos", "rejected_field", "status", "expected_support", "expected_requests"),
     (
-        pytest.param(SSE_OK_RESPONSE, True, False, 200, IgnoreEosSupport.HONOURED, 2, id="honoring"),
-        pytest.param(SSE_NO_USAGE_RESPONSE, True, False, 200, IgnoreEosSupport.HONOURED, 2, id="honoring-no-usage"),
-        pytest.param(SSE_OK_RESPONSE, False, False, 200, IgnoreEosSupport.IGNORED, 1, id="dropping"),
-        pytest.param(SSE_OK_RESPONSE, True, True, 200, IgnoreEosSupport.IGNORED, 2, id="strict"),
-        pytest.param(SSE_FILLED_BUDGET_RESPONSE, False, False, 200, IgnoreEosSupport.UNDETERMINED, 2, id="long-winded"),
-        pytest.param(SSE_OK_RESPONSE, True, False, 500, IgnoreEosSupport.UNDETERMINED, 2, id="unusable"),
+        pytest.param(SSE_OK_RESPONSE, True, None, 200, IgnoreEosSupport.HONOURED, 2, id="honoring"),
+        pytest.param(SSE_NO_USAGE_RESPONSE, True, None, 200, IgnoreEosSupport.HONOURED, 2, id="honoring-no-usage"),
+        pytest.param(SSE_OK_RESPONSE, False, None, 200, IgnoreEosSupport.IGNORED, 1, id="dropping"),
+        pytest.param(SSE_OK_RESPONSE, True, "ignore_eos", 200, IgnoreEosSupport.IGNORED, 2, id="strict-ignore-eos"),
+        pytest.param(SSE_OK_RESPONSE, True, "min_tokens", 200, IgnoreEosSupport.IGNORED, 2, id="strict-min-tokens"),
+        pytest.param(SSE_FILLED_BUDGET_RESPONSE, False, None, 200, IgnoreEosSupport.UNDETERMINED, 2, id="long-winded"),
+        pytest.param(SSE_OK_RESPONSE, True, None, 500, IgnoreEosSupport.UNDETERMINED, 2, id="unusable"),
     ),
 )
 async def test_probe_reads_ignore_eos_support_and_binds_the_policy(
     chunks: bytes,
     honours_ignore_eos: bool,
-    rejects_ignore_eos: bool,
+    rejected_field: Literal["ignore_eos", "min_tokens"] | None,
     status: int,
     expected_support: IgnoreEosSupport,
     expected_requests: int,
 ) -> None:
-    """A dropped ignore_eos is the only outcome that gives up the exact policy."""
+    """A dropped or rejected exact-length request is the only outcome that gives up the exact policy."""
     async with LocalSseServer(
-        (chunks,), honours_ignore_eos=honours_ignore_eos, rejects_ignore_eos=rejects_ignore_eos, status=status
+        (chunks,), honours_ignore_eos=honours_ignore_eos, rejected_field=rejected_field, status=status
     ) as stub:
         result = await probe_ignore_eos(stub.base_url, MODEL, "python")
 
@@ -79,6 +80,10 @@ async def test_probe_reads_ignore_eos_support_and_binds_the_policy(
     # The control request is sent only when the first answer did not settle it, and every
     # probe request streams, as the replay's turns do.
     assert [request.asks_ignore_eos for request in stub.requests] == [True, False][:expected_requests]
+    assert [request.body_json.get("min_tokens") if request.body_json else None for request in stub.requests] == [
+        IGNORE_EOS_PROBE_OUTPUT_TOKENS,
+        None,
+    ][:expected_requests]
     assert all(request.body_json is not None and request.body_json.get("stream") is True for request in stub.requests)
 
 
@@ -125,6 +130,12 @@ async def test_tool_choice_none_is_used_only_when_it_alone_serves_an_exact_tool_
 
     # The checks take one token each; only tool_choice none runs the whole budget.
     assert [request.body_json and request.body_json.get("max_tokens") for request in stub.requests] == budgets
+    assert all(
+        request.body_json is not None
+        and request.body_json.get("min_tokens")
+        == (request.body_json.get("max_tokens") if request.asks_ignore_eos else None)
+        for request in stub.requests
+    )
     assert all(request.body_json is not None and request.body_json.get("tools") for request in stub.requests)
 
 

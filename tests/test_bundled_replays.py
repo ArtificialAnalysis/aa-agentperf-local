@@ -182,5 +182,6 @@ async def test_mini_replay_fits_8k_under_every_output_policy(
             assert row.max_output_tokens == MINI_MAX_OUTPUT_TOKENS
             assert request["max_tokens"] == expected_limit
             assert request.get("ignore_eos", False) is (policy == "exact")
+            assert request.get("min_tokens") == (expected_limit if policy == "exact" else None)
             assert request.get("tool_choice") is None
             assert len(captured.body) + row.max_output_tokens + CHAT_TEMPLATE_RESERVE_TOKENS <= MINI_CONTEXT_TOKENS

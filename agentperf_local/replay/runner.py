@@ -434,21 +434,20 @@ def _request(
     if cache_namespace is not None:
         messages = isolate_messages(messages, cache_namespace)
     max_tokens = _max_output_tokens(row, config)
-    extra_body = sampling.extra_body
-    if config.output_token_policy == "exact":
-        # vLLM, SGLang and TensorRT-LLM sample EOS under ignore_eos and keep decoding;
-        # min_tokens blocks EOS until the requested output budget is reached.
-        extra_body = (*extra_body, ("min_tokens", max_tokens))
+    exact = config.output_token_policy == "exact"
+    # vLLM, SGLang, and TensorRT-LLM can sample EOS under ignore_eos and keep
+    # decoding past it; min_tokens masks EOS until the output budget is reached.
     return CompletionRequest(
         messages=tuple(messages),
         model=config.model,
         tools=tuple(tool.to_dict() for tool in row.tools),
         max_tokens=max_tokens,
+        min_tokens=max_tokens if exact else None,
         reasoning_effort=config.reasoning_effort,
         temperature=sampling.temperature,
         top_p=sampling.top_p,
-        ignore_eos=config.output_token_policy == "exact",
-        extra_body=extra_body,
+        ignore_eos=exact,
+        extra_body=sampling.extra_body,
     )
 
 

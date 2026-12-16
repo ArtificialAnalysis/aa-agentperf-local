@@ -165,6 +165,15 @@ def test_request_applies_an_explicit_tool_choice() -> None:
         "tool_choice"
         not in CompletionRequest(messages=({"role": "user", "content": "hi"},), model="m", ignore_eos=True).body()
     )
+    assert (
+        CompletionRequest(messages=({"role": "user", "content": "hi"},), model="m", max_tokens=8, min_tokens=8).body()[
+            "min_tokens"
+        ]
+        == 8
+    )
+    assert "min_tokens" not in CompletionRequest(messages=({"role": "user", "content": "hi"},), model="m").body()
+    with pytest.raises(ValueError, match="min_tokens must not exceed max_tokens"):
+        CompletionRequest(messages=({"role": "user", "content": "hi"},), model="m", max_tokens=8, min_tokens=9)
 
 
 def _client(backend: ClientBackend, base_url: str, *, timeout_seconds: float = 2.0) -> CompletionClient:
