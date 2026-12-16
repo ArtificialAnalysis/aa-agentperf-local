@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+from fnmatch import fnmatch
 from pathlib import Path
 
 import orjson
@@ -207,22 +208,25 @@ def test_terminalbench_runner_parses_trials_resumes_and_scores_offline(
         jobs_dir = Path(cmd[cmd.index("--jobs-dir") + 1])
         job_name = cmd[cmd.index("--job-name") + 1]
         job_dir = jobs_dir / job_name
-        requested = [cmd[idx + 1] for idx, tok in enumerate(cmd) if tok == "--include-task-name"]
+        patterns = [cmd[idx + 1] for idx, tok in enumerate(cmd) if tok == "--include-task-name"]
+        available = [f"{task_name_prefix}{t.id_aa}" for t in subset]
+        matched = [name for name in available if any(fnmatch(name, pat) for pat in patterns)]
 
         if len(recorded_invocations) == 1:
-            _write_trial_result(job_dir, task_name=f"{task_name_prefix}{requested[0]}", reward=1.0, output_tokens=7000)
-            _write_trial_result(job_dir, task_name=f"{task_name_prefix}{requested[1]}", reward=0.0, output_tokens=7200)
+            assert matched == available
+            _write_trial_result(job_dir, task_name=matched[0], reward=1.0, output_tokens=7000)
+            _write_trial_result(job_dir, task_name=matched[1], reward=0.0, output_tokens=7200)
             _write_trial_result(
                 job_dir,
-                task_name=f"{task_name_prefix}{requested[2]}",
+                task_name=matched[2],
                 reward=0.0,
                 output_tokens=500,
                 exception_info={"exception_type": "ContainerTimeout", "exception_message": "sandbox timed out"},
             )
         else:
             # On resume, only the errored third task should be retried.
-            assert requested == [subset[2].id_aa]
-            _write_trial_result(job_dir, task_name=f"{task_name_prefix}{requested[0]}", reward=1.0, output_tokens=5000)
+            assert matched == [f"{task_name_prefix}{subset[2].id_aa}"]
+            _write_trial_result(job_dir, task_name=matched[0], reward=1.0, output_tokens=5000)
 
         return subprocess.CompletedProcess(cmd, 0)
 
