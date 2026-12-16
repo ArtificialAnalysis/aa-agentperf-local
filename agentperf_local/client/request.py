@@ -16,8 +16,8 @@ class CompletionRequest(BaseModel, frozen=True):
     model: Annotated[str, Field(min_length=1)]
     tools: tuple[JsonObject, ...] = ()
     max_tokens: PositiveInt = DEFAULT_MAX_OUTPUT_TOKENS
-    # Mask end-of-sequence until this many output tokens are generated, so servers
-    # that sample EOS under ignore_eos do not switch into post-EOS tokens early.
+    # Mask end-of-sequence until the server generates this many output tokens, so
+    # servers that sample EOS under ignore_eos do not switch into post-EOS tokens early.
     min_tokens: PositiveInt | None = None
     reasoning_effort: str | None = None
     temperature: float | None = None

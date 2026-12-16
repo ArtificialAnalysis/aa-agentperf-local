@@ -82,7 +82,7 @@ class LocalSseServer:
     ) -> None:
         self._responses = responses if responses is not None else (chunks,)
         # A server that drops ignore_eos, as Ollama does, serves the script unchanged; a
-        # strict gateway refuses any request that carries the field.
+        # strict gateway refuses any request that carries the configured rejected field.
         self._honours_ignore_eos = honours_ignore_eos
         self._rejected_field = rejected_field
         # A server can refuse ignore_eos on a request with tools, as llama.cpp from b12489
@@ -155,8 +155,8 @@ class LocalSseServer:
         """Return the JSON answer for a request that consumes no scripted stream, else None.
 
         The TUI's server check lands on GET /models, the Ollama check on GET /api/version
-        and GET /api/tags, and a strict gateway refuses a completion that carries ignore_eos
-        before any generation happens.
+        and GET /api/tags, and a strict gateway refuses a completion that carries a
+        rejected exact-policy field before any generation happens.
         """
         if request.method == "GET" and request.path.endswith("/models"):
             return _json_response(self._models_response(), keep_alive=self._keep_alive)

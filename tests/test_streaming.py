@@ -142,38 +142,39 @@ def _request() -> CompletionRequest:
     )
 
 
-def test_request_applies_an_explicit_tool_choice() -> None:
-    """A caller can select a framework-compatible tool policy."""
+def test_completion_request_optional_body_fields_and_invariants() -> None:
+    """CompletionRequest serializes optional fields only when set and enforces min_tokens bounds."""
     with_tools = CompletionRequest(
         messages=({"role": "user", "content": "hi"},),
         model="m",
         tools=({"type": "function", "function": {"name": "f"}},),
+        max_tokens=8,
+        min_tokens=8,
         ignore_eos=True,
         extra_body=(("tool_choice", "none"),),
     ).body()
     assert with_tools["ignore_eos"] is True
+    assert with_tools["min_tokens"] == 8
     assert with_tools["tool_choice"] == "none"
-    assert (
-        "tool_choice"
-        not in CompletionRequest(
-            messages=({"role": "user", "content": "hi"},),
-            model="m",
-            tools=({"type": "function", "function": {"name": "f"}},),
-        ).body()
-    )
+    default_body = CompletionRequest(
+        messages=({"role": "user", "content": "hi"},),
+        model="m",
+        tools=({"type": "function", "function": {"name": "f"}},),
+    ).body()
+    assert "tool_choice" not in default_body
+    assert "min_tokens" not in default_body
     assert (
         "tool_choice"
         not in CompletionRequest(messages=({"role": "user", "content": "hi"},), model="m", ignore_eos=True).body()
     )
-    assert (
-        CompletionRequest(messages=({"role": "user", "content": "hi"},), model="m", max_tokens=8, min_tokens=8).body()[
-            "min_tokens"
-        ]
-        == 8
-    )
-    assert "min_tokens" not in CompletionRequest(messages=({"role": "user", "content": "hi"},), model="m").body()
-    with pytest.raises(ValueError, match="min_tokens must not exceed max_tokens"):
-        CompletionRequest(messages=({"role": "user", "content": "hi"},), model="m", max_tokens=8, min_tokens=9)
+    for invalid_min_tokens in (0, -1, 9):
+        with pytest.raises(ValueError):
+            CompletionRequest(
+                messages=({"role": "user", "content": "hi"},),
+                model="m",
+                max_tokens=8,
+                min_tokens=invalid_min_tokens,
+            )
 
 
 def _client(backend: ClientBackend, base_url: str, *, timeout_seconds: float = 2.0) -> CompletionClient:
