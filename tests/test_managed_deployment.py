@@ -1819,6 +1819,9 @@ def test_recipe_launch_command_carries_its_pinned_flags(
 
 DEVELOPMENT_BUILD = "0.1.dev20073+g8e685d198"
 CANDIDATE_DEVELOPMENT_BUILD = "0.34.1rc1.dev353+g94e09ea83"
+# A build from a modified checkout carries a date, and a vLLM plugin can log before the version.
+DATED_BUILD = "0.1.dev21830+g8244d1c44.d20261015"
+PLUGIN_LOG_LINE = "INFO 10-15 07:41:45 [__init__.py:112] Registered model loader with load format `b12x`"
 
 
 @pytest.mark.parametrize(
@@ -1832,6 +1835,8 @@ CANDIDATE_DEVELOPMENT_BUILD = "0.34.1rc1.dev353+g94e09ea83"
         (DEVELOPMENT_BUILD, "0.30.0", "development build 0.1.dev20073"),
         (CANDIDATE_DEVELOPMENT_BUILD, CANDIDATE_DEVELOPMENT_BUILD, None),
         (CANDIDATE_DEVELOPMENT_BUILD, "0.34.1rc1", "development build 0.34.1rc1.dev353"),
+        (DATED_BUILD, f"{PLUGIN_LOG_LINE}\n{DATED_BUILD}", None),
+        (DATED_BUILD, "0.1.dev21510+g1794dcf18.d20260927", "development build 0.1.dev21830"),
     ],
 )
 def test_vllm_launch_serves_only_the_pinned_version(
