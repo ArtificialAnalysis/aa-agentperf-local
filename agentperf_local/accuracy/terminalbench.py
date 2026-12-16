@@ -145,6 +145,8 @@ def build_harbor_command(
     cmd: list[str] = [*harbor_cmd, "run", "--dataset", dataset]
     for task_id in task_ids:
         cmd.extend(["--include-task-name", task_id])
+        if "/" not in task_id:
+            cmd.extend(["--include-task-name", f"*/{task_id}"])
     cmd.extend(["--agent", agent])
     cmd.extend(["--model", format_harbor_model(model)])
     cmd.extend(["--ak", f"api_base={normalized_url}"])

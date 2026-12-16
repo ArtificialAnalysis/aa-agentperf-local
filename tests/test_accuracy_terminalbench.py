@@ -115,6 +115,7 @@ def test_build_harbor_command_defaults_and_force_build(tmp_path: Path) -> None:
     assert "--dataset" in cmd and cmd[cmd.index("--dataset") + 1] == "terminal-bench/terminal-bench-2-1@6"
     for task_id in EXPECTED_TB_TASK_IDS:
         assert task_id in cmd
+        assert f"*/{task_id}" in cmd
     assert cmd[cmd.index("--agent") + 1] == "terminus-2"
     assert cmd[cmd.index("--model") + 1] == "openai/qwen3.8-27b-q4"
     assert "api_base=http://127.0.0.1:8000/v1" in cmd
