@@ -40,7 +40,7 @@ from agentperf_local.common.models import read_record
 RESPONSES_FILENAME = "responses.jsonl"
 STAGE1_META_FILENAME = "stage1_meta.json"
 DEFAULT_STAGE1_CONCURRENCY = 4
-DEFAULT_STAGE1_TIMEOUT_SECONDS = 7200.0
+DEFAULT_STAGE1_TIMEOUT_SECONDS = 3600.0
 DEFAULT_STAGE1_MAX_RETRIES = 3
 _RETRYABLE_STATUS_CODES = frozenset((429, 500, 502, 503, 504))
 
@@ -211,6 +211,9 @@ class _Stage1Runner:
         for retry in range(self.config.max_retries):
             try:
                 response = await client.post(url, json=body, headers=self.headers)
+            except httpx.ReadTimeout as error:
+                last_error = f"{type(error).__name__}: {error}"
+                break
             except httpx.TransportError as error:
                 last_error = f"{type(error).__name__}: {error}"
                 if retry + 1 < self.config.max_retries:

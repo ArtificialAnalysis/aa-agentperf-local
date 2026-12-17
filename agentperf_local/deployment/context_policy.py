@@ -25,10 +25,10 @@ MINIMUM_CONTEXT_TOKENS = 4_096
 # The fixed context choices offered below the full benchmark context.
 REDUCED_CONTEXT_LADDER = (32_768, 16_384, 8_192)
 
-# Accuracy runs scale context above the 64k speed-benchmark window when the device has
-# memory headroom so long reasoning traces do not truncate.
-MAXIMUM_ACCURACY_CONTEXT_TOKENS = 262_144
-ACCURACY_CONTEXT_LADDER = (262_144, 131_072, 65_536)
+# Accuracy runs scale context up to 128k above the 64k speed-benchmark window when the
+# device has memory headroom so long reasoning traces do not truncate.
+MAXIMUM_ACCURACY_CONTEXT_TOKENS = 131_072
+ACCURACY_CONTEXT_LADDER = (131_072, 65_536)
 
 
 def resolve_context_tokens(
