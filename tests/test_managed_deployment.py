@@ -42,8 +42,11 @@ from agentperf_local.deployment.catalog import (
     load_model_catalog,
 )
 from agentperf_local.deployment.context_policy import (
+    MAXIMUM_ACCURACY_CONTEXT_TOKENS,
     MINIMUM_CONTEXT_TOKENS,
+    accuracy_context_tokens,
     derived_minimum_memory_bytes,
+    resolve_context_tokens,
 )
 from agentperf_local.deployment.draft_conversion import ConversionJob
 from agentperf_local.deployment.endpoint_probes import probe_served_context_tokens
@@ -2295,3 +2298,33 @@ def test_a_failed_omlx_start_removes_only_the_home_it_created(
 
     assert (home.root / "keep").is_file() is folder_existed
     assert home.root.exists() is folder_existed
+
+
+@pytest.mark.parametrize(
+    ("available_case", "max_ctx", "expected_ctx"),
+    [
+        ("fits_256k", MAXIMUM_ACCURACY_CONTEXT_TOKENS, 262_144),
+        ("fits_256k", 131_072, 131_072),
+        ("fits_128k", MAXIMUM_ACCURACY_CONTEXT_TOKENS, 131_072),
+        ("fits_64k", MAXIMUM_ACCURACY_CONTEXT_TOKENS, 65_536),
+        ("unknown", MAXIMUM_ACCURACY_CONTEXT_TOKENS, 65_536),
+    ],
+)
+def test_accuracy_context_tokens_scales_with_device_memory(
+    available_case: str,
+    max_ctx: int,
+    expected_ctx: int,
+) -> None:
+    deployment = _candidate().deployment
+    avail_by_case = {
+        "fits_256k": derived_minimum_memory_bytes(deployment, 262_144) + 512 * 1024 * 1024,
+        "fits_128k": derived_minimum_memory_bytes(deployment, 131_072) + 128 * 1024 * 1024,
+        "fits_64k": derived_minimum_memory_bytes(deployment, 65_536) + 128 * 1024 * 1024,
+        "unknown": None,
+    }
+    assert (
+        accuracy_context_tokens(deployment, avail_by_case[available_case], max_context_tokens=max_ctx) == expected_ctx
+    )
+    assert resolve_context_tokens(deployment, 262_144, allow_above_benchmark=True) == 262_144
+    with pytest.raises(ValueError, match="accuracy context"):
+        resolve_context_tokens(deployment, MAXIMUM_ACCURACY_CONTEXT_TOKENS + 1, allow_above_benchmark=True)
