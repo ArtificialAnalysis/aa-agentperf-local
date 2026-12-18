@@ -28,6 +28,7 @@ FULL_COMMIT = "c1d0e7a004015f23bc0233470b747b596f29b264"
         ("vllm", "0.1.dev20073+g8e685d198", "commit", "8e685d198"),
         ("sglang", "sglang version: 0.5.18", "tag", "v0.5.18"),
         ("splash", "Splash 1.0.2", "tag", "1.0.2"),
+        ("omlx", "0.8.4", "tag", "v0.8.4"),
         ("sglang", "0.5.3.post1", "tag", "v0.5.3.post1"),
         ("vllm", "0.10.1.1", "tag", "v0.10.1.1"),
         ("vllm", "0.11.0+cu128", "tag", "v0.11.0"),

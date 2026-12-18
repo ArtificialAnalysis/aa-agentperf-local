@@ -349,7 +349,7 @@ def _bound_file(results_dir: Path, filename: str, max_bytes: int, binding: Measu
 
 
 # The frameworks the submission service's spec accepts; a run on any other stays local.
-SUBMISSION_FRAMEWORKS: tuple[Framework, ...] = ("llama-cpp", "vllm", "sglang", "splash")
+SUBMISSION_FRAMEWORKS: tuple[Framework, ...] = ("llama-cpp", "vllm", "sglang", "splash", "omlx")
 
 
 def service_accepts(framework: DeploymentFramework) -> bool:
