@@ -8,6 +8,7 @@ from agentperf_local.client.protocol import CompletionResult
 from agentperf_local.common.json_types import JsonValue, json_object_or_none
 from agentperf_local.metrics.decode import StreamChunk, decode_sse_reads
 from agentperf_local.metrics.response import (
+    FirstTokenMark,
     ResponseChannels,
     flatten_output_text,
     parse_response_channels,
@@ -122,18 +123,18 @@ def measure_request(
     started_at: float,
     ended_at: float,
     token_counter: TokenCounter,
-    first_chunk_is_first_token: bool = True,
+    first_token_mark: FirstTokenMark = "first_chunk",
 ) -> RequestMetrics:
     """Decode one response and calculate its request metrics.
 
-    Pass first_chunk_is_first_token=False for a server that sends chunks before its first token.
+    Pass another first_token_mark for a server that sends chunks before its first token.
     """
     _validate_timestamps(result, started_at, ended_at)
     chunks = decode_sse_reads(result.reads)
     channels = parse_response_channels(chunks)
     prompt_tokens, server_output_tokens, cached_prompt_tokens = _usage(chunks)
     first_read = result.reads[0].timestamp if result.reads else None
-    first_token, last_token = token_timestamp_range(chunks, first_chunk_is_first_token=first_chunk_is_first_token)
+    first_token, last_token = token_timestamp_range(chunks, first_token_mark=first_token_mark)
     return RequestMetrics(
         started_at=started_at,
         ended_at=ended_at,

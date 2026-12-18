@@ -13,6 +13,7 @@ import pytest
 from agentperf_local.client.protocol import CompletionResult, RawRead
 from agentperf_local.client.request import CompletionRequest
 from agentperf_local.common.models import replace_fields
+from agentperf_local.metrics.response import FirstTokenMark
 from agentperf_local.replay.config import OutputTokenPolicy, RunConfig, ToolReplayMode
 from agentperf_local.replay.runner import (
     ImageProbe,
@@ -464,12 +465,14 @@ class _ChunkedClient:
     """Return each read with its own arrival time, and remember those times."""
 
     timestamps: list[float] = field(default_factory=list)
+    requests: list[CompletionRequest] = field(default_factory=list)
 
     async def complete(
         self,
         request: CompletionRequest,
         abort: asyncio.Event | None = None,
     ) -> CompletionResult:
+        self.requests.append(request)
         reads: list[RawRead] = []
         for data in SPLASH_SHAPED_READS:
             sleep(READ_GAP_SECONDS)
@@ -481,15 +484,23 @@ class _ChunkedClient:
         return None
 
 
-@pytest.mark.parametrize(("first_chunk_is_first_token", "first_token_read"), [(True, 0), (False, 1)])
+@pytest.mark.parametrize(
+    ("first_token_mark", "first_token_read", "asks_progress"),
+    [
+        ("first_chunk", 0, False),
+        ("visible_output", 1, False),
+        # This stream has no prompt_progress chunk, so the mark falls back to visible output.
+        ("prompt_progress", 1, True),
+    ],
+)
 async def test_the_run_config_decides_which_chunk_marks_the_first_token(
-    tmp_path: Path, first_chunk_is_first_token: bool, first_token_read: int
+    tmp_path: Path, first_token_mark: FirstTokenMark, first_token_read: int, asks_progress: bool
 ) -> None:
     client = _ChunkedClient()
 
     result = await run_manifest(
         _write_replay(tmp_path),
-        replace_fields(ISOLATION_OFF_CONFIG, first_chunk_is_first_token=first_chunk_is_first_token),
+        replace_fields(ISOLATION_OFF_CONFIG, first_token_mark=first_token_mark),
         client=client,
         token_counter=_FakeTokenCounter(),
     )
@@ -497,6 +508,7 @@ async def test_the_run_config_decides_which_chunk_marks_the_first_token(
     metrics = result.turns[-1].metrics
     assert metrics is not None
     assert metrics.time_to_first_token == client.timestamps[first_token_read] - metrics.started_at
+    assert all(request.return_progress is asks_progress for request in client.requests)
 
 
 @dataclass
