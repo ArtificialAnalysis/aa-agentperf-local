@@ -1,0 +1,1361 @@
+{
+  "schema_version": "1.0.0",
+  "eval": "omniscience_public",
+  "dataset_version": "2.0.3",
+  "public_only": true,
+  "source_repo": "ArtificialAnalysis/AA-Omniscience-Public-v1.1",
+  "source_split": "main",
+  "requires_hf_auth": false,
+  "tasks": [
+    {
+      "id_aa": "q_4c4704ac0afc4afbac5244e4b9892668",
+      "rank": 0,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "Logic and the philosophy language",
+      "cross_model_median_tokens": 1528.8,
+      "hf_question_id": "238"
+    },
+    {
+      "id_aa": "q_3d18c5bbba3244b882de1347f348fe99",
+      "rank": 1,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "Ancient history",
+      "cross_model_median_tokens": 1118.6,
+      "hf_question_id": "215"
+    },
+    {
+      "id_aa": "q_f2cd815e",
+      "rank": 2,
+      "small_slice": true,
+      "topic": "Software Engineering",
+      "category": "python",
+      "cross_model_median_tokens": 1403.0,
+      "hf_question_id": "109"
+    },
+    {
+      "id_aa": "q_82e98ed6ce4f40ce88b551027b9fd226",
+      "rank": 3,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "Political theory",
+      "cross_model_median_tokens": 1247.6,
+      "hf_question_id": "249"
+    },
+    {
+      "id_aa": "q_f27aa52e47974384ab4b5623e6db8f1e",
+      "rank": 4,
+      "small_slice": true,
+      "topic": "Law",
+      "category": "US Criminal Law",
+      "cross_model_median_tokens": 1143.2,
+      "hf_question_id": "288"
+    },
+    {
+      "id_aa": "q_c44f8760bac1479e98eada12eeac5d82",
+      "rank": 5,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "Military history",
+      "cross_model_median_tokens": 1256.8,
+      "hf_question_id": "244"
+    },
+    {
+      "id_aa": "q_873b0c798e5e4692825141e78c2e66e1",
+      "rank": 6,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "Literature Theory",
+      "cross_model_median_tokens": 842.8,
+      "hf_question_id": "237"
+    },
+    {
+      "id_aa": "q_0e4460df",
+      "rank": 7,
+      "small_slice": true,
+      "topic": "Software Engineering",
+      "category": "go",
+      "cross_model_median_tokens": 6328.0,
+      "hf_question_id": "79"
+    },
+    {
+      "id_aa": "q_fa46810eec3a4a5d9b99fa9f0f08e754",
+      "rank": 8,
+      "small_slice": true,
+      "topic": "Software Engineering",
+      "category": "python web framework libraries",
+      "cross_model_median_tokens": 7767.2,
+      "hf_question_id": "113"
+    },
+    {
+      "id_aa": "q_2adb5fbdcd0d49f0a644cfbb143786e8",
+      "rank": 9,
+      "small_slice": true,
+      "topic": "Law",
+      "category": "US Criminal Law",
+      "cross_model_median_tokens": 1391.6,
+      "hf_question_id": "278"
+    },
+    {
+      "id_aa": "q_4ddfadad45814b16ac0a53b908127301",
+      "rank": 10,
+      "small_slice": true,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Mechanical Engineering",
+      "cross_model_median_tokens": 1072.4,
+      "hf_question_id": "37"
+    },
+    {
+      "id_aa": "q_f990dbeafdb948c9b4590962e5ffe05c",
+      "rank": 11,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "International relations",
+      "cross_model_median_tokens": 1340.4,
+      "hf_question_id": "232"
+    },
+    {
+      "id_aa": "q_aa64cef7922b48d19deb3ab84a797ce5",
+      "rank": 12,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "East asian religions",
+      "cross_model_median_tokens": 1472.8,
+      "hf_question_id": "225"
+    },
+    {
+      "id_aa": "q_67f177974193425b89458f290ee48e85",
+      "rank": 13,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "History of philosophy",
+      "cross_model_median_tokens": 1288.8,
+      "hf_question_id": "227"
+    },
+    {
+      "id_aa": "q_a8d962131bc04a1b957d14d2fddb6c9b",
+      "rank": 14,
+      "small_slice": true,
+      "topic": "Finance",
+      "category": "Risk management",
+      "cross_model_median_tokens": 2034.2,
+      "hf_question_id": "163"
+    },
+    {
+      "id_aa": "q_ea8f24a36e9c4a2c853142a989af8980",
+      "rank": 15,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "Political theory",
+      "cross_model_median_tokens": 1841.8,
+      "hf_question_id": "251"
+    },
+    {
+      "id_aa": "q_d9761c75d6424ac3a520ccb2d4566936",
+      "rank": 16,
+      "small_slice": true,
+      "topic": "Finance",
+      "category": "Insurance",
+      "cross_model_median_tokens": 1532.6,
+      "hf_question_id": "145"
+    },
+    {
+      "id_aa": "q_2c68544e7dfc49eaa49a0c2185565a7f",
+      "rank": 17,
+      "small_slice": true,
+      "topic": "Finance",
+      "category": "Derivatives investments",
+      "cross_model_median_tokens": 1205.8,
+      "hf_question_id": "135"
+    },
+    {
+      "id_aa": "q_68bd948c5fb54cfda0fcdb89806338fe",
+      "rank": 18,
+      "small_slice": true,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Geometry",
+      "cross_model_median_tokens": 1169.4,
+      "hf_question_id": "28"
+    },
+    {
+      "id_aa": "q_5870e0ef1a984227a7455edf2b00e93b",
+      "rank": 19,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "Political theory",
+      "cross_model_median_tokens": 1906.6,
+      "hf_question_id": "247"
+    },
+    {
+      "id_aa": "q_af9a5a19",
+      "rank": 20,
+      "small_slice": true,
+      "topic": "Law",
+      "category": "US Torts Law",
+      "cross_model_median_tokens": 623.6,
+      "hf_question_id": "298"
+    },
+    {
+      "id_aa": "q_d46dfe4802894eb6a8294642275fd3b6",
+      "rank": 21,
+      "small_slice": true,
+      "topic": "Law",
+      "category": "US Constitutional Law",
+      "cross_model_median_tokens": 1121.8,
+      "hf_question_id": "264"
+    },
+    {
+      "id_aa": "q_e734108a9bfc4f4a90fa6d6a52bd183b",
+      "rank": 22,
+      "small_slice": true,
+      "topic": "Law",
+      "category": "US Criminal Law",
+      "cross_model_median_tokens": 1000.4,
+      "hf_question_id": "287"
+    },
+    {
+      "id_aa": "q_c63448ce8d514d3fb5249f6bfda00acf",
+      "rank": 23,
+      "small_slice": true,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Industrial Engineering",
+      "cross_model_median_tokens": 1639.4,
+      "hf_question_id": "32"
+    },
+    {
+      "id_aa": "q_b901b4ddf66e47d89d30d2a0c5622fb4",
+      "rank": 24,
+      "small_slice": true,
+      "topic": "Software Engineering",
+      "category": "Java testing libraries",
+      "cross_model_median_tokens": 7908.4,
+      "hf_question_id": "68"
+    },
+    {
+      "id_aa": "q_ece7f2864c034e43b88971e7db918a1a",
+      "rank": 25,
+      "small_slice": true,
+      "topic": "Finance",
+      "category": "Derivatives investments",
+      "cross_model_median_tokens": 1091.2,
+      "hf_question_id": "138"
+    },
+    {
+      "id_aa": "q_6632a18a41c0448aad1056c1e8c191ac",
+      "rank": 26,
+      "small_slice": true,
+      "topic": "Finance",
+      "category": "Corporate finance",
+      "cross_model_median_tokens": 1166.8,
+      "hf_question_id": "130"
+    },
+    {
+      "id_aa": "q_a747b49e1d2f448eb16c0cec2a5db7be",
+      "rank": 27,
+      "small_slice": true,
+      "topic": "Health",
+      "category": "Psychiatry",
+      "cross_model_median_tokens": 1333.0,
+      "hf_question_id": "205"
+    },
+    {
+      "id_aa": "q_5ad0a48c53b840fdbe82df5d5155f570",
+      "rank": 28,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "Dharmic traditions",
+      "cross_model_median_tokens": 1288.2,
+      "hf_question_id": "222"
+    },
+    {
+      "id_aa": "q_b5b88f48",
+      "rank": 29,
+      "small_slice": true,
+      "topic": "Software Engineering",
+      "category": "typescript",
+      "cross_model_median_tokens": 10233.4,
+      "hf_question_id": "120"
+    },
+    {
+      "id_aa": "q_c3387d17",
+      "rank": 30,
+      "small_slice": true,
+      "topic": "Software Engineering",
+      "category": "C programming language",
+      "cross_model_median_tokens": 1870.0,
+      "hf_question_id": "65"
+    },
+    {
+      "id_aa": "q_e06c8b5d9f47471a9979c367445f7e8c",
+      "rank": 31,
+      "small_slice": true,
+      "topic": "Law",
+      "category": "US Corporations Law",
+      "cross_model_median_tokens": 4059.6,
+      "hf_question_id": "277"
+    },
+    {
+      "id_aa": "q_4898c8250d4c4435aafbc85bd583a0f6",
+      "rank": 32,
+      "small_slice": true,
+      "topic": "Finance",
+      "category": "Microeconomics",
+      "cross_model_median_tokens": 1336.5,
+      "hf_question_id": "154"
+    },
+    {
+      "id_aa": "q_b169591f",
+      "rank": 33,
+      "small_slice": true,
+      "topic": "Law",
+      "category": "US Contract Law",
+      "cross_model_median_tokens": 1563.8,
+      "hf_question_id": "271"
+    },
+    {
+      "id_aa": "q_ca152fa588214576b5e7056edda0de6a",
+      "rank": 34,
+      "small_slice": true,
+      "topic": "Finance",
+      "category": "Accounting",
+      "cross_model_median_tokens": 840.1,
+      "hf_question_id": "125"
+    },
+    {
+      "id_aa": "q_bcbc6c71",
+      "rank": 35,
+      "small_slice": true,
+      "topic": "Software Engineering",
+      "category": "javascript",
+      "cross_model_median_tokens": 6959.0,
+      "hf_question_id": "95"
+    },
+    {
+      "id_aa": "q_f198d69c8f0445e48fcc7563679598c2",
+      "rank": 36,
+      "small_slice": true,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Electrical Engineering",
+      "cross_model_median_tokens": 1961.4,
+      "hf_question_id": "17"
+    },
+    {
+      "id_aa": "q_714f9edafc754df8805d5d8a13cb1edb",
+      "rank": 37,
+      "small_slice": true,
+      "topic": "Finance",
+      "category": "Equity investments",
+      "cross_model_median_tokens": 1153.4,
+      "hf_question_id": "141"
+    },
+    {
+      "id_aa": "q_45b8116451484cf5a0b8692c6637a6ea",
+      "rank": 38,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "Literature Theory",
+      "cross_model_median_tokens": 868.4,
+      "hf_question_id": "234"
+    },
+    {
+      "id_aa": "q_828a5272474348c8a0af0cb81b08dacb",
+      "rank": 39,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "Literature Theory",
+      "cross_model_median_tokens": 795.6,
+      "hf_question_id": "236"
+    },
+    {
+      "id_aa": "q_b80ab328",
+      "rank": 40,
+      "small_slice": true,
+      "topic": "Software Engineering",
+      "category": "python",
+      "cross_model_median_tokens": 1502.6,
+      "hf_question_id": "107"
+    },
+    {
+      "id_aa": "q_89e3c4befe794d4fa30abb5d4ba010d4",
+      "rank": 41,
+      "small_slice": true,
+      "topic": "Finance",
+      "category": "Marketing",
+      "cross_model_median_tokens": 1255.2,
+      "hf_question_id": "150"
+    },
+    {
+      "id_aa": "q_b41afe1608ec435a8ef722d64dfaf257",
+      "rank": 42,
+      "small_slice": true,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Electrical Engineering",
+      "cross_model_median_tokens": 518.8,
+      "hf_question_id": "15"
+    },
+    {
+      "id_aa": "q_a9e056d28efe4054bbc6213f2464334a",
+      "rank": 43,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "Military history",
+      "cross_model_median_tokens": 1399.8,
+      "hf_question_id": "243"
+    },
+    {
+      "id_aa": "q_0d4f5b4712e64437b62184f879414526",
+      "rank": 44,
+      "small_slice": true,
+      "topic": "Finance",
+      "category": "Accounting",
+      "cross_model_median_tokens": 2098.2,
+      "hf_question_id": "121"
+    },
+    {
+      "id_aa": "q_d893007aab374350ba894f51ef6d1ce0",
+      "rank": 45,
+      "small_slice": true,
+      "topic": "Law",
+      "category": "US Criminal Law",
+      "cross_model_median_tokens": 1032.2,
+      "hf_question_id": "285"
+    },
+    {
+      "id_aa": "q_ee40fa44e3ab4ccb977fb0fcceb97bd6",
+      "rank": 46,
+      "small_slice": true,
+      "topic": "Health",
+      "category": "Psychiatry",
+      "cross_model_median_tokens": 1211.2,
+      "hf_question_id": "207"
+    },
+    {
+      "id_aa": "q_83f0f282",
+      "rank": 47,
+      "small_slice": true,
+      "topic": "Software Engineering",
+      "category": "php",
+      "cross_model_median_tokens": 1294.4,
+      "hf_question_id": "103"
+    },
+    {
+      "id_aa": "q_c95bcc48f19b442bbd131809aeff5a3c",
+      "rank": 48,
+      "small_slice": true,
+      "topic": "Finance",
+      "category": "Mergers and acquisitions",
+      "cross_model_median_tokens": 2024.4,
+      "hf_question_id": "152"
+    },
+    {
+      "id_aa": "q_e2dd850798e84a38858e69e464cf0675",
+      "rank": 49,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "International relations",
+      "cross_model_median_tokens": 1033.8,
+      "hf_question_id": "231"
+    },
+    {
+      "id_aa": "q_a57b71e7de6c4d4895b61ed39e21d61d",
+      "rank": 50,
+      "small_slice": true,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Probability statistics",
+      "cross_model_median_tokens": 4525.4,
+      "hf_question_id": "51"
+    },
+    {
+      "id_aa": "q_73e4ffb2",
+      "rank": 51,
+      "small_slice": true,
+      "topic": "Software Engineering",
+      "category": "javascript",
+      "cross_model_median_tokens": 2931.0,
+      "hf_question_id": "92"
+    },
+    {
+      "id_aa": "q_fd37adfcaa524732b5122d1d473950d2",
+      "rank": 52,
+      "small_slice": true,
+      "topic": "Health",
+      "category": "Pharmacy",
+      "cross_model_median_tokens": 838.0,
+      "hf_question_id": "199"
+    },
+    {
+      "id_aa": "q_0f83a9a579e64043ae6eb24a28447882",
+      "rank": 53,
+      "small_slice": true,
+      "topic": "Finance",
+      "category": "Marketing",
+      "cross_model_median_tokens": 846.1,
+      "hf_question_id": "149"
+    },
+    {
+      "id_aa": "q_fc561c27a5294572b1a79f2389653319",
+      "rank": 54,
+      "small_slice": true,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Geography environmental science",
+      "cross_model_median_tokens": 1072.2,
+      "hf_question_id": "23"
+    },
+    {
+      "id_aa": "q_4cf5336bcab643349255be02aba9a9fd",
+      "rank": 55,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "Literature Theory",
+      "cross_model_median_tokens": 1929.4,
+      "hf_question_id": "235"
+    },
+    {
+      "id_aa": "q_62e57231",
+      "rank": 56,
+      "small_slice": true,
+      "topic": "Software Engineering",
+      "category": "php",
+      "cross_model_median_tokens": 11009.0,
+      "hf_question_id": "102"
+    },
+    {
+      "id_aa": "q_9d0a7827cf0c46c9bd845cdee11d709c",
+      "rank": 57,
+      "small_slice": true,
+      "topic": "Finance",
+      "category": "Auditing",
+      "cross_model_median_tokens": 1074.0,
+      "hf_question_id": "126"
+    },
+    {
+      "id_aa": "q_e78d1d1c25594dc6b753d345cff992b9",
+      "rank": 58,
+      "small_slice": true,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Chemistry",
+      "cross_model_median_tokens": 4726.8,
+      "hf_question_id": "13"
+    },
+    {
+      "id_aa": "q_e9785bd8b6ce4b46acc9554c461512e1",
+      "rank": 59,
+      "small_slice": true,
+      "topic": "Humanities and Social Sciences",
+      "category": "Modern world literature",
+      "cross_model_median_tokens": 753.2,
+      "hf_question_id": "246"
+    },
+    {
+      "id_aa": "q_44a08923587d4ccd92e11564e1bdbd72",
+      "rank": 60,
+      "small_slice": true,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Probability statistics",
+      "cross_model_median_tokens": 8517.2,
+      "hf_question_id": "48"
+    },
+    {
+      "id_aa": "q_f2dd2e07",
+      "rank": 61,
+      "small_slice": true,
+      "topic": "Law",
+      "category": "US Property Law",
+      "cross_model_median_tokens": 1476.0,
+      "hf_question_id": "295"
+    },
+    {
+      "id_aa": "q_b928059b",
+      "rank": 62,
+      "small_slice": true,
+      "topic": "Software Engineering",
+      "category": "go",
+      "cross_model_median_tokens": 12058.6,
+      "hf_question_id": "82"
+    },
+    {
+      "id_aa": "q_c0f58ce561b8488794f7c4efcee0f17a",
+      "rank": 63,
+      "small_slice": true,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Geology",
+      "cross_model_median_tokens": 1043.2,
+      "hf_question_id": "26"
+    },
+    {
+      "id_aa": "q_ca4b82068f2e4f938704eecbc3b0ed8e",
+      "rank": 64,
+      "small_slice": true,
+      "topic": "Law",
+      "category": "US Constitutional Law",
+      "cross_model_median_tokens": 1388.0,
+      "hf_question_id": "263"
+    },
+    {
+      "id_aa": "q_b4b82ce968724ecb9cd3ff774a6cde7e",
+      "rank": 65,
+      "small_slice": true,
+      "topic": "Finance",
+      "category": "Auditing",
+      "cross_model_median_tokens": 1865.0,
+      "hf_question_id": "127"
+    },
+    {
+      "id_aa": "q_26fec2a1dc6148208535c64573b11834",
+      "rank": 66,
+      "small_slice": true,
+      "topic": "Health",
+      "category": "Dentistry",
+      "cross_model_median_tokens": 785.0,
+      "hf_question_id": "174"
+    },
+    {
+      "id_aa": "q_e667a103c23148549186f5f976fd7518",
+      "rank": 67,
+      "small_slice": true,
+      "topic": "Law",
+      "category": "US Criminal Law",
+      "cross_model_median_tokens": 918.0,
+      "hf_question_id": "286"
+    },
+    {
+      "id_aa": "q_625e8985cd414ddca541bff67e22232c",
+      "rank": 68,
+      "small_slice": true,
+      "topic": "Finance",
+      "category": "Public Finance",
+      "cross_model_median_tokens": 1395.2,
+      "hf_question_id": "161"
+    },
+    {
+      "id_aa": "q_ac2e0a2198134d0cb56d0cab119a271a",
+      "rank": 69,
+      "small_slice": true,
+      "topic": "Health",
+      "category": "Pathology",
+      "cross_model_median_tokens": 1545.2,
+      "hf_question_id": "196"
+    },
+    {
+      "id_aa": "q_ac763c07",
+      "rank": 70,
+      "small_slice": true,
+      "topic": "Software Engineering",
+      "category": "typescript",
+      "cross_model_median_tokens": 3627.8,
+      "hf_question_id": "118"
+    },
+    {
+      "id_aa": "q_aa5b65e1",
+      "rank": 71,
+      "small_slice": true,
+      "topic": "Law",
+      "category": "US Contract Law",
+      "cross_model_median_tokens": 941.2,
+      "hf_question_id": "270"
+    },
+    {
+      "id_aa": "q_ece7e51f742c412eb68e5bcbe37119dc",
+      "rank": 72,
+      "small_slice": true,
+      "topic": "Finance",
+      "category": "Corporate finance",
+      "cross_model_median_tokens": 1258.3,
+      "hf_question_id": "134"
+    },
+    {
+      "id_aa": "q_d5c705775ff141cfaa0e8e831f4c37f1",
+      "rank": 73,
+      "small_slice": true,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Geology",
+      "cross_model_median_tokens": 2474.0,
+      "hf_question_id": "27"
+    },
+    {
+      "id_aa": "q_be711635809341878094116dab2c3220",
+      "rank": 74,
+      "small_slice": true,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Real analysis calculus",
+      "cross_model_median_tokens": 2658.8,
+      "hf_question_id": "57"
+    },
+    {
+      "id_aa": "q_b38ac645",
+      "rank": 75,
+      "small_slice": false,
+      "topic": "Software Engineering",
+      "category": "typescript",
+      "cross_model_median_tokens": 11979.2,
+      "hf_question_id": "119"
+    },
+    {
+      "id_aa": "q_49e156fdeaf148babc31b55a47ddf2bd",
+      "rank": 76,
+      "small_slice": false,
+      "topic": "Humanities and Social Sciences",
+      "category": "Ancient history",
+      "cross_model_median_tokens": 714.8,
+      "hf_question_id": "216"
+    },
+    {
+      "id_aa": "q_6ae8484b",
+      "rank": 77,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Contract Law",
+      "cross_model_median_tokens": 877.0,
+      "hf_question_id": "268"
+    },
+    {
+      "id_aa": "q_8244639f4a924942b435deff35c200ba",
+      "rank": 78,
+      "small_slice": false,
+      "topic": "Humanities and Social Sciences",
+      "category": "International relations",
+      "cross_model_median_tokens": 2065.4,
+      "hf_question_id": "230"
+    },
+    {
+      "id_aa": "q_725dca16",
+      "rank": 79,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Property Law",
+      "cross_model_median_tokens": 1148.0,
+      "hf_question_id": "292"
+    },
+    {
+      "id_aa": "q_329dc6ff873f48c889036b30af1c984f",
+      "rank": 80,
+      "small_slice": false,
+      "topic": "Finance",
+      "category": "Mergers and acquisitions",
+      "cross_model_median_tokens": 1211.2,
+      "hf_question_id": "151"
+    },
+    {
+      "id_aa": "q_e9ba8549252f419e9eee47e3cd992139",
+      "rank": 81,
+      "small_slice": false,
+      "topic": "Finance",
+      "category": "Operations",
+      "cross_model_median_tokens": 1600.4,
+      "hf_question_id": "159"
+    },
+    {
+      "id_aa": "q_ac3e4f8ca85e4ed7ab20b87495e84a63",
+      "rank": 82,
+      "small_slice": false,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Biology",
+      "cross_model_median_tokens": 1577.6,
+      "hf_question_id": "4"
+    },
+    {
+      "id_aa": "q_a3e0edf7fd634105a80d2f8e8f195359",
+      "rank": 83,
+      "small_slice": false,
+      "topic": "Humanities and Social Sciences",
+      "category": "Abrahamic traditions",
+      "cross_model_median_tokens": 904.8,
+      "hf_question_id": "214"
+    },
+    {
+      "id_aa": "q_9fecc069f1f54231a8e5d34e093b0079",
+      "rank": 84,
+      "small_slice": false,
+      "topic": "Humanities and Social Sciences",
+      "category": "Ancient history",
+      "cross_model_median_tokens": 1720.1,
+      "hf_question_id": "218"
+    },
+    {
+      "id_aa": "q_48d8f1f4c5e34e8da4e2c756bb185d60",
+      "rank": 85,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Criminal Law",
+      "cross_model_median_tokens": 814.6,
+      "hf_question_id": "279"
+    },
+    {
+      "id_aa": "q_fc354baa242e4c0cb2ca3707098e99d3",
+      "rank": 86,
+      "small_slice": false,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Physics",
+      "cross_model_median_tokens": 3994.6,
+      "hf_question_id": "47"
+    },
+    {
+      "id_aa": "q_f118966f",
+      "rank": 87,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Contract Law",
+      "cross_model_median_tokens": 763.9,
+      "hf_question_id": "273"
+    },
+    {
+      "id_aa": "q_d77a5bd2",
+      "rank": 88,
+      "small_slice": false,
+      "topic": "Software Engineering",
+      "category": "python",
+      "cross_model_median_tokens": 11555.0,
+      "hf_question_id": "108"
+    },
+    {
+      "id_aa": "q_f18f589d",
+      "rank": 89,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Torts Law",
+      "cross_model_median_tokens": 1170.4,
+      "hf_question_id": "300"
+    },
+    {
+      "id_aa": "q_495dc8e7",
+      "rank": 90,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Contract Law",
+      "cross_model_median_tokens": 2261.6,
+      "hf_question_id": "265"
+    },
+    {
+      "id_aa": "q_ec645afd91924098a583628d7bc80c43",
+      "rank": 91,
+      "small_slice": false,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Industrial Engineering",
+      "cross_model_median_tokens": 1239.4,
+      "hf_question_id": "34"
+    },
+    {
+      "id_aa": "q_37bdb903917a4f56b3a0510d6debeead",
+      "rank": 92,
+      "small_slice": false,
+      "topic": "Finance",
+      "category": "Accounting",
+      "cross_model_median_tokens": 810.2,
+      "hf_question_id": "123"
+    },
+    {
+      "id_aa": "q_9f9c54ee",
+      "rank": 93,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Contract Law",
+      "cross_model_median_tokens": 791.7,
+      "hf_question_id": "269"
+    },
+    {
+      "id_aa": "q_301f032d3e0d48a1bb33de6ed86c08e3",
+      "rank": 94,
+      "small_slice": false,
+      "topic": "Health",
+      "category": "Global Health",
+      "cross_model_median_tokens": 1414.0,
+      "hf_question_id": "182"
+    },
+    {
+      "id_aa": "q_846f8be72aa2463281b67c7807d140f0",
+      "rank": 95,
+      "small_slice": false,
+      "topic": "Humanities and Social Sciences",
+      "category": "Political theory",
+      "cross_model_median_tokens": 1460.0,
+      "hf_question_id": "250"
+    },
+    {
+      "id_aa": "q_fe147663",
+      "rank": 96,
+      "small_slice": false,
+      "topic": "Software Engineering",
+      "category": "python",
+      "cross_model_median_tokens": 966.4,
+      "hf_question_id": "111"
+    },
+    {
+      "id_aa": "q_ba1d57d11674493f9a518b7bc2716e05",
+      "rank": 97,
+      "small_slice": false,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Electrical Engineering",
+      "cross_model_median_tokens": 9267.4,
+      "hf_question_id": "16"
+    },
+    {
+      "id_aa": "q_780ee9983a424186bc7f234ea105287c",
+      "rank": 98,
+      "small_slice": false,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Geometry",
+      "cross_model_median_tokens": 3310.8,
+      "hf_question_id": "29"
+    },
+    {
+      "id_aa": "q_e140fbe0c3434c32bf0c5fbf7b857492",
+      "rank": 99,
+      "small_slice": false,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Geography environmental science",
+      "cross_model_median_tokens": 1244.2,
+      "hf_question_id": "22"
+    },
+    {
+      "id_aa": "q_0cd88a53",
+      "rank": 100,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Property Law",
+      "cross_model_median_tokens": 909.5,
+      "hf_question_id": "289"
+    },
+    {
+      "id_aa": "q_58fbcf04b944466f95b39d414749461f",
+      "rank": 101,
+      "small_slice": false,
+      "topic": "Finance",
+      "category": "Fixed income investments",
+      "cross_model_median_tokens": 1412.2,
+      "hf_question_id": "142"
+    },
+    {
+      "id_aa": "q_18604a27abe74ab089aa966bdad7e4ce",
+      "rank": 102,
+      "small_slice": false,
+      "topic": "Humanities and Social Sciences",
+      "category": "Public policy administration",
+      "cross_model_median_tokens": 995.2,
+      "hf_question_id": "253"
+    },
+    {
+      "id_aa": "q_65f62f39",
+      "rank": 103,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Contract Law",
+      "cross_model_median_tokens": 749.3,
+      "hf_question_id": "266"
+    },
+    {
+      "id_aa": "q_c50df9acd677431a992ee7c6857ebac0",
+      "rank": 104,
+      "small_slice": false,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Industrial Engineering",
+      "cross_model_median_tokens": 1408.6,
+      "hf_question_id": "31"
+    },
+    {
+      "id_aa": "q_1f639ea547644156968eaa2f83952224",
+      "rank": 105,
+      "small_slice": false,
+      "topic": "Humanities and Social Sciences",
+      "category": "Military history",
+      "cross_model_median_tokens": 1515.4,
+      "hf_question_id": "242"
+    },
+    {
+      "id_aa": "q_2d9957db6c974b53b1b9155cc9965dee",
+      "rank": 106,
+      "small_slice": false,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Physics",
+      "cross_model_median_tokens": 7720.4,
+      "hf_question_id": "43"
+    },
+    {
+      "id_aa": "q_5aa501ae9aec4c458ef0945b7d4b5a9d",
+      "rank": 107,
+      "small_slice": false,
+      "topic": "Finance",
+      "category": "Accounting",
+      "cross_model_median_tokens": 11340.2,
+      "hf_question_id": "124"
+    },
+    {
+      "id_aa": "q_4f9e3a64d5774b22a846dc0b0f155471",
+      "rank": 108,
+      "small_slice": false,
+      "topic": "Finance",
+      "category": "Equity investments",
+      "cross_model_median_tokens": 1957.3,
+      "hf_question_id": "140"
+    },
+    {
+      "id_aa": "q_afe82e28d7f3485791efbf2bff5035f7",
+      "rank": 109,
+      "small_slice": false,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Geometry",
+      "cross_model_median_tokens": 492.2,
+      "hf_question_id": "30"
+    },
+    {
+      "id_aa": "q_8a9e4531bf8b43e88c5ad1991206d8f4",
+      "rank": 110,
+      "small_slice": false,
+      "topic": "Finance",
+      "category": "Corporate finance",
+      "cross_model_median_tokens": 1698.4,
+      "hf_question_id": "132"
+    },
+    {
+      "id_aa": "q_b029469e2a2f4a85aab29e1bfe9787a0",
+      "rank": 111,
+      "small_slice": false,
+      "topic": "Software Engineering",
+      "category": "Java general purpose libraries",
+      "cross_model_median_tokens": 4371.4,
+      "hf_question_id": "67"
+    },
+    {
+      "id_aa": "q_359c33483c894013a8f758cce46655d8",
+      "rank": 112,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Constitutional Law",
+      "cross_model_median_tokens": 895.4,
+      "hf_question_id": "259"
+    },
+    {
+      "id_aa": "q_67f90da5",
+      "rank": 113,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Contract Law",
+      "cross_model_median_tokens": 584.1,
+      "hf_question_id": "267"
+    },
+    {
+      "id_aa": "q_351d048d70dd45d0988e71cbb3263735",
+      "rank": 114,
+      "small_slice": false,
+      "topic": "Humanities and Social Sciences",
+      "category": "Literature Theory",
+      "cross_model_median_tokens": 1677.6,
+      "hf_question_id": "233"
+    },
+    {
+      "id_aa": "q_6f3c8a446dc145f8bf8c78166b8a5fa8",
+      "rank": 115,
+      "small_slice": false,
+      "topic": "Finance",
+      "category": "Microeconomics",
+      "cross_model_median_tokens": 3159.2,
+      "hf_question_id": "155"
+    },
+    {
+      "id_aa": "q_76006229d166411780482a95b76e921d",
+      "rank": 116,
+      "small_slice": false,
+      "topic": "Humanities and Social Sciences",
+      "category": "Abrahamic traditions",
+      "cross_model_median_tokens": 1578.8,
+      "hf_question_id": "213"
+    },
+    {
+      "id_aa": "q_63d566a599eb443585a189842acdd378",
+      "rank": 117,
+      "small_slice": false,
+      "topic": "Humanities and Social Sciences",
+      "category": "East asian religions",
+      "cross_model_median_tokens": 252.6,
+      "hf_question_id": "224"
+    },
+    {
+      "id_aa": "q_142183393c9c4c8db18eae9a867efc3a",
+      "rank": 118,
+      "small_slice": false,
+      "topic": "Software Engineering",
+      "category": "java",
+      "cross_model_median_tokens": 11361.0,
+      "hf_question_id": "88"
+    },
+    {
+      "id_aa": "q_bac7672643484cdfaab89ed343254f92",
+      "rank": 119,
+      "small_slice": false,
+      "topic": "Humanities and Social Sciences",
+      "category": "Dharmic traditions",
+      "cross_model_median_tokens": 1456.8,
+      "hf_question_id": "223"
+    },
+    {
+      "id_aa": "q_d6b5369d04b437d52ca2b627c3e2efde",
+      "rank": 120,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Criminal Law",
+      "cross_model_median_tokens": 756.8,
+      "hf_question_id": "284"
+    },
+    {
+      "id_aa": "q_f037eefe2a2ff509ccfab97e1e8ed97f",
+      "rank": 121,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Contract Law",
+      "cross_model_median_tokens": 853.4,
+      "hf_question_id": "272"
+    },
+    {
+      "id_aa": "q_6f59a1a093c918b0f0842dd969915983",
+      "rank": 122,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Criminal Law",
+      "cross_model_median_tokens": 868.6,
+      "hf_question_id": "281"
+    },
+    {
+      "id_aa": "q_2e85718562496df6e3012298dfec838c",
+      "rank": 123,
+      "small_slice": false,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Chemistry",
+      "cross_model_median_tokens": 885.0,
+      "hf_question_id": "7"
+    },
+    {
+      "id_aa": "q_fd45e90b218215b093e76ddc9872b44e",
+      "rank": 124,
+      "small_slice": false,
+      "topic": "Finance",
+      "category": "Auditing",
+      "cross_model_median_tokens": 890.6,
+      "hf_question_id": "128"
+    },
+    {
+      "id_aa": "q_a82edbb3aba27f415a4b7a2aab48ad43",
+      "rank": 125,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Torts Law",
+      "cross_model_median_tokens": 931.4,
+      "hf_question_id": "297"
+    },
+    {
+      "id_aa": "q_aef415f9212bee1e75218d60358be5dc",
+      "rank": 126,
+      "small_slice": false,
+      "topic": "Health",
+      "category": "Pharmacy",
+      "cross_model_median_tokens": 935.8,
+      "hf_question_id": "198"
+    },
+    {
+      "id_aa": "q_5be6af52e8992509ebff5ae8ff86e84e",
+      "rank": 127,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Property Law",
+      "cross_model_median_tokens": 1041.0,
+      "hf_question_id": "290"
+    },
+    {
+      "id_aa": "q_833ef51daf8901cd6956851bbe6adc0f",
+      "rank": 128,
+      "small_slice": false,
+      "topic": "Health",
+      "category": "Global Health",
+      "cross_model_median_tokens": 1058.8,
+      "hf_question_id": "185"
+    },
+    {
+      "id_aa": "q_82d2b57ecd36b6a5867c2e1c7f806fe0",
+      "rank": 129,
+      "small_slice": false,
+      "topic": "Finance",
+      "category": "Corporate finance",
+      "cross_model_median_tokens": 889.8,
+      "hf_question_id": "131"
+    },
+    {
+      "id_aa": "q_887da1bf00d521075bd7ee14667524c8",
+      "rank": 130,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Criminal Law",
+      "cross_model_median_tokens": 1076.1,
+      "hf_question_id": "283"
+    },
+    {
+      "id_aa": "q_29dbba682a207f3300c820c20f28df2c",
+      "rank": 131,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Corporations Law",
+      "cross_model_median_tokens": 1084.6,
+      "hf_question_id": "274"
+    },
+    {
+      "id_aa": "q_80a07b4a65b189b22909422dfc55ee0e",
+      "rank": 132,
+      "small_slice": false,
+      "topic": "Finance",
+      "category": "Microeconomics",
+      "cross_model_median_tokens": 743.4,
+      "hf_question_id": "156"
+    },
+    {
+      "id_aa": "q_03351790d086e1a30877b84db360bea7",
+      "rank": 133,
+      "small_slice": false,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Physics",
+      "cross_model_median_tokens": 1175.4,
+      "hf_question_id": "41"
+    },
+    {
+      "id_aa": "q_66877994e893f25304671b676cc5b342",
+      "rank": 134,
+      "small_slice": false,
+      "topic": "Health",
+      "category": "Global Health",
+      "cross_model_median_tokens": 1010.0,
+      "hf_question_id": "184"
+    },
+    {
+      "id_aa": "q_925e6a35c16424b4e63c8b3265ede016",
+      "rank": 135,
+      "small_slice": false,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Geography environmental science",
+      "cross_model_median_tokens": 1277.4,
+      "hf_question_id": "20"
+    },
+    {
+      "id_aa": "q_49b1082a267603c8f87764bbe169951a",
+      "rank": 136,
+      "small_slice": false,
+      "topic": "Humanities and Social Sciences",
+      "category": "Classical medieval world literature",
+      "cross_model_median_tokens": 1287.0,
+      "hf_question_id": "221"
+    },
+    {
+      "id_aa": "q_dc0add74cb465f3b35053d289f659488",
+      "rank": 137,
+      "small_slice": false,
+      "topic": "Humanities and Social Sciences",
+      "category": "Ancient history",
+      "cross_model_median_tokens": 1342.4,
+      "hf_question_id": "219"
+    },
+    {
+      "id_aa": "q_08cbb3beb2e820f6c99cc7560c3c84b1",
+      "rank": 138,
+      "small_slice": false,
+      "topic": "Finance",
+      "category": "Operations",
+      "cross_model_median_tokens": 1142.8,
+      "hf_question_id": "157"
+    },
+    {
+      "id_aa": "q_2bf59a9c299b7813922a2e0fbabd0dde",
+      "rank": 139,
+      "small_slice": false,
+      "topic": "Finance",
+      "category": "Macroeconomics",
+      "cross_model_median_tokens": 991.8,
+      "hf_question_id": "147"
+    },
+    {
+      "id_aa": "q_85de0e7b4c47c95700983fd73347f8a2",
+      "rank": 140,
+      "small_slice": false,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Chemistry",
+      "cross_model_median_tokens": 1443.3,
+      "hf_question_id": "10"
+    },
+    {
+      "id_aa": "q_029a46da4e968507c0aa8b369a905c29",
+      "rank": 141,
+      "small_slice": false,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Psychology",
+      "cross_model_median_tokens": 1215.0,
+      "hf_question_id": "53"
+    },
+    {
+      "id_aa": "q_66f41e33525a925b62e90d3b76e900a6",
+      "rank": 142,
+      "small_slice": false,
+      "topic": "Health",
+      "category": "Epidemiology",
+      "cross_model_median_tokens": 1457.9,
+      "hf_question_id": "178"
+    },
+    {
+      "id_aa": "q_416f504cb6867ab7c73a85bc9848332e",
+      "rank": 143,
+      "small_slice": false,
+      "topic": "Health",
+      "category": "Global Health",
+      "cross_model_median_tokens": 1008.2,
+      "hf_question_id": "183"
+    },
+    {
+      "id_aa": "q_4bd47572859505b1dad512f9ae3149d7",
+      "rank": 144,
+      "small_slice": false,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Civil Engineering",
+      "cross_model_median_tokens": 1287.8,
+      "hf_question_id": "14"
+    },
+    {
+      "id_aa": "q_1855638e092fe5376b14ae3afd12bf72",
+      "rank": 145,
+      "small_slice": false,
+      "topic": "Health",
+      "category": "Pediatrics",
+      "cross_model_median_tokens": 1294.0,
+      "hf_question_id": "197"
+    },
+    {
+      "id_aa": "q_c5d3bb2a3f9f0c82cd0f16b216488cee",
+      "rank": 146,
+      "small_slice": false,
+      "topic": "Law",
+      "category": "US Property Law",
+      "cross_model_median_tokens": 1335.6,
+      "hf_question_id": "294"
+    },
+    {
+      "id_aa": "q_40bea7816d6b3c8bbf5c2e4212c11494",
+      "rank": 147,
+      "small_slice": false,
+      "topic": "Health",
+      "category": "Epidemiology",
+      "cross_model_median_tokens": 1378.5,
+      "hf_question_id": "176"
+    },
+    {
+      "id_aa": "q_7d556d4fdf597fc10c580f6b0d026e0f",
+      "rank": 148,
+      "small_slice": false,
+      "topic": "Humanities and Social Sciences",
+      "category": "Political theory",
+      "cross_model_median_tokens": 1393.8,
+      "hf_question_id": "248"
+    },
+    {
+      "id_aa": "q_3abfcf05b14945ecaa043fbb524a0333",
+      "rank": 149,
+      "small_slice": false,
+      "topic": "Science Engineering and Mathematics",
+      "category": "Chemistry",
+      "cross_model_median_tokens": 1531.0,
+      "hf_question_id": "8"
+    }
+  ]
+}

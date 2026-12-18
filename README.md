@@ -167,7 +167,48 @@ stop on its own and reports end-to-end latency as a normalized estimate. That
 result is not directly comparable with `exact` runs.
 
 To send an API key, put it in an environment variable and pass the variable's
-name with `--api-key-env`. No flag takes a literal key.
+name with `--api-key-env` (or `--judge-api-key-env` for optional local LLM
+judging). No flag takes a literal key.
+
+## Deployment accuracy battery
+
+`agentperf-local accuracy` checks whether a local or quantized deployment
+preserves accuracy relative to a bundled native BF16 reference:
+
+- **Stage 0 (`accuracy stage0`):** step-mode top-20 KL divergence probe across
+  96 coding-trajectory positions with native repeat-floor subtraction and
+  Option A candidate self-repeat noise checking.
+- **Stage 1 (`accuracy stage1`):** public evaluation slices with durable JSONL
+  checkpointing and resume. The `standard` profile runs 303 tasks / 423 attempts
+  across HLE, IFBench, Public Omniscience, single-turn BFCL, and 8 frozen
+  Terminal-Bench 2.1 coding tasks via Harbor and Docker. The `small` profile
+  runs 193 tasks / 193 attempts (including the 3 lowest-cost, highest-pass-rate
+  Terminal-Bench 2.1 tasks).
+- **Combined (`accuracy run`) & offline re-scoring (`accuracy score`):** run
+  Stage 0 and Stage 1 together, grade IFBench, BFCL, Terminal-Bench 2.1,
+  verbosity, and run validity deterministically locally, and grade HLE and
+  Public Omniscience with Artificial Analysis's canonical LLM judge
+  (`gpt-5.6-luna` at `medium` reasoning effort on `https://api.openai.com/v1`
+  using `OPENAI_API_KEY`, or override via `--judge-base-url`, `--judge-model`,
+  and `--judge-api-key-env`).
+
+```console
+export HF_TOKEN=...        # required for gated cais/hle
+export OPENAI_API_KEY=...  # canonical AA judge (gpt-5.6-luna @ medium)
+
+uv run agentperf-local accuracy list-refs
+uv run agentperf-local accuracy run \
+  --base-url http://127.0.0.1:8000/v1 \
+  --model served-model \
+  --reference-model qwen3.8-27b \
+  --profile small \
+  --output-dir results/accuracy-check
+```
+
+HLE (`cais/hle`, gated on Hugging Face) and Public Omniscience
+(`ArtificialAnalysis/AA-Omniscience-Public-v1.1`) are fetched automatically at
+runtime and cached under `~/.cache/agentperf-local/accuracy_battery`. For
+Terminal-Bench 2.1 on ARM64 hosts, pass `--terminalbench-force-build`.
 
 ## Real tool calling
 
@@ -237,6 +278,7 @@ details on what is sent to Artificial Analysis.
 | `prepare-submission` | Build a submission file without uploading it. |
 | `submit` | Send a prepared submission to Artificial Analysis. |
 | `submission-status` | Read a submission's status. |
+| `accuracy` | Run the deployment accuracy battery (`list-refs`, `stage0`, `stage1`, `run`, `score`). |
 
 Run `uv run agentperf-local <command> --help` for every option.
 `python -m agentperf_local` is the same program.

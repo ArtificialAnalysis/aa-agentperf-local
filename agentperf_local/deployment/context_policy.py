@@ -3,6 +3,7 @@
 - `resolve_context_tokens`, `require_replay_context_floor`: what a launch may request.
 - `derived_minimum_memory_bytes`, `memory_fits`, `context_fit`: the memory each context needs.
 - `context_ladder`, `reduced_context_rungs`, `default_context_tokens`: the contexts a picker offers.
+- `accuracy_context_tokens`: the largest context that fits the device for an accuracy run.
 - `smaller_offered_context_fits`, `largest_fitting_reduced_context`: what a memory refusal can suggest.
 """
 
@@ -24,12 +25,28 @@ MINIMUM_CONTEXT_TOKENS = 4_096
 # The fixed context choices offered below the full benchmark context.
 REDUCED_CONTEXT_LADDER = (32_768, 16_384, 8_192)
 
+# Accuracy runs scale context up to 128k above the 64k speed-benchmark window when the
+# device has memory headroom so long reasoning traces do not truncate.
+MAXIMUM_ACCURACY_CONTEXT_TOKENS = 131_072
+ACCURACY_CONTEXT_LADDER = (131_072, 65_536)
 
-def resolve_context_tokens(deployment: ModelDeployment, context_tokens: int | None) -> int:
-    """Resolve one requested context against the recipe's benchmark context."""
+
+def resolve_context_tokens(
+    deployment: ModelDeployment,
+    context_tokens: int | None,
+    *,
+    allow_above_benchmark: bool = False,
+) -> int:
+    """Resolve one requested context against the recipe's allowed context ceiling."""
     if context_tokens is None:
         return deployment.context_tokens
-    if context_tokens > deployment.context_tokens:
+    if allow_above_benchmark:
+        if context_tokens > MAXIMUM_ACCURACY_CONTEXT_TOKENS:
+            raise ValueError(
+                f"requested context {context_tokens} exceeds the "
+                f"{MAXIMUM_ACCURACY_CONTEXT_TOKENS}-token accuracy context"
+            )
+    elif context_tokens > deployment.context_tokens:
         raise ValueError(
             f"requested context {context_tokens} exceeds the profile's "
             f"{deployment.context_tokens}-token benchmark context"
@@ -166,3 +183,27 @@ def largest_fitting_reduced_context(deployment: ModelDeployment, available_memor
         ),
         default=None,
     )
+
+
+def accuracy_context_tokens(
+    deployment: ModelDeployment,
+    available_memory_bytes: int | None,
+    *,
+    max_context_tokens: int = MAXIMUM_ACCURACY_CONTEXT_TOKENS,
+) -> int:
+    """Pick the largest context up to `max_context_tokens` that fits the device for an accuracy run."""
+    if max_context_tokens < MINIMUM_CONTEXT_TOKENS:
+        raise ValueError(f"max_context_tokens must be at least {MINIMUM_CONTEXT_TOKENS}")
+    if available_memory_bytes is None:
+        return min(deployment.context_tokens, max_context_tokens)
+    for rung in ACCURACY_CONTEXT_LADDER:
+        if rung > max_context_tokens:
+            continue
+        if rung < deployment.context_tokens:
+            continue
+        if context_fit(deployment, rung, available_memory_bytes) is True:
+            return rung
+    reduced = largest_fitting_reduced_context(deployment, available_memory_bytes)
+    if reduced is not None:
+        return min(reduced, max_context_tokens)
+    return min(deployment.context_tokens, max_context_tokens)

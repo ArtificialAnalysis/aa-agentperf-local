@@ -769,11 +769,14 @@ def create_deployment_plan(
     alias_nonce: str | None = None,
     device_environment: tuple[tuple[str, str], ...] = (),
     context_tokens: int | None = None,
+    allow_above_benchmark_context: bool = False,
 ) -> DeploymentPlan:
     """Create one launch plan after compatibility and artifact checks.
 
     A context below the recipe's benchmark context launches an exploratory
     reduced-context deployment with a proportionally smaller memory floor.
+    Accuracy launches may set `allow_above_benchmark_context=True` to scale up to
+    the largest context that fits the device.
     """
     validate_digest(catalog_digest, "catalog_digest")
     if port < MINIMUM_USER_PORT or port > MAXIMUM_PORT:
@@ -781,7 +784,11 @@ def create_deployment_plan(
     deployment = candidate.deployment
     if framework not in deployment.frameworks:
         raise ValueError("selected model does not support the requested managed framework")
-    resolved_context_tokens = resolve_context_tokens(deployment, context_tokens)
+    resolved_context_tokens = resolve_context_tokens(
+        deployment,
+        context_tokens,
+        allow_above_benchmark=allow_above_benchmark_context,
+    )
     minimum_memory_bytes = derived_minimum_memory_bytes(deployment, resolved_context_tokens)
     platform = accelerator_platform(snapshot)
     launch = deployment.llama_cpp
