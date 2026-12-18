@@ -46,13 +46,14 @@ class _FrameworkSource(BaseModel, frozen=True):
     tag_prefix: str | None
 
 
-# Tags: vLLM and SGLang write v0.11.0, Splash writes 1.0.2. llama.cpp tags builds, not
+# Tags: vLLM, SGLang and oMLX write v0.11.0, Splash writes 1.0.2. llama.cpp tags builds, not
 # releases, and its version text always names the commit.
 _FRAMEWORK_SOURCES: dict[Framework, _FrameworkSource] = {
     "llama-cpp": _FrameworkSource(repository="ggml-org/llama.cpp", tag_prefix=None),
     "vllm": _FrameworkSource(repository="vllm-project/vllm", tag_prefix="v"),
     "sglang": _FrameworkSource(repository="sgl-project/sglang", tag_prefix="v"),
     "splash": _FrameworkSource(repository="incoai/splash", tag_prefix=""),
+    "omlx": _FrameworkSource(repository="jundot/omlx", tag_prefix="v"),
 }
 
 
