@@ -14,7 +14,12 @@ from agentperf_local.provenance.benchmark import (
 from agentperf_local.replay.cache_isolation import CACHE_NAMESPACE_DIGITS, cache_namespace_prefix
 from agentperf_local.replay.config import OutputTokenPolicy, RunConfig
 from agentperf_local.replay.runner import run_manifest
-from agentperf_local.workload.bundled import BUNDLED_REPLAYS, DEFAULT_BUNDLED_REPLAY, find_bundled_replay
+from agentperf_local.workload.bundled import (
+    BUNDLED_REPLAYS,
+    DEFAULT_BUNDLED_REPLAY,
+    BundledReplay,
+    find_bundled_replay,
+)
 from agentperf_local.workload.schema import load_manifest, load_trace, parse_json_object
 from tests.localhost_sse import LocalSseServer
 from tests.token_counter import CharacterCounter
@@ -119,6 +124,19 @@ def test_default_replay_declares_the_smallest_rung_that_holds_its_largest_turn()
     )
     assert manifest.required_context_tokens == BENCHMARK_CONTEXT_TOKENS
     assert reduced_context_rungs(deployment, manifest.required_context_tokens) == ()
+
+
+@pytest.mark.parametrize("replay", BUNDLED_REPLAYS, ids=lambda replay: replay.replay_id)
+def test_bundled_replays_preserve_strict_message_prefix_growth(replay: BundledReplay) -> None:
+    """Guard KV-cache prefix reuse by ensuring every turn extends the prior turn's messages."""
+    manifest = load_manifest(replay.manifest_path)
+
+    for task in manifest.tasks:
+        rows = load_trace(replay.manifest_path.parent / task.trace)
+        assert rows
+        for previous, current in zip(rows, rows[1:]):
+            assert current.messages[: len(previous.messages)] == previous.messages
+            assert len(current.messages) > len(previous.messages)
 
 
 @pytest.mark.parametrize(

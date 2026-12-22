@@ -592,7 +592,8 @@
               "llama-cpp",
               "vllm",
               "sglang",
-              "splash"
+              "splash",
+              "omlx"
             ],
             "title": "Framework",
             "type": "string"
@@ -1100,7 +1101,8 @@
               "llama-cpp",
               "vllm",
               "sglang",
-              "splash"
+              "splash",
+              "omlx"
             ],
             "title": "Framework",
             "type": "string"

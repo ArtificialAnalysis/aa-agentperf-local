@@ -8,6 +8,7 @@ import pytest
 from agentperf_local.client.protocol import CompletionResult, RawRead
 from agentperf_local.common.json_types import JsonObject
 from agentperf_local.metrics.request import measure_request
+from agentperf_local.metrics.response import FirstTokenMark
 from tests.token_counter import CharacterCounter
 
 
@@ -40,15 +41,23 @@ def _usage_event(
     return b"data: " + orjson.dumps(payload) + b"\n\n"
 
 
+def _progress_event(*, total: int, processed: int) -> bytes:
+    payload: JsonObject = {
+        "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": None}],
+        "prompt_progress": {"total": total, "cache": 0, "processed": processed, "time_ms": 0},
+    }
+    return b"data: " + orjson.dumps(payload) + b"\n\n"
+
+
 ROLE = _event({"role": "assistant", "content": ""})
 FINISH = _event({}, finish_reason="length")
 
 
 @pytest.mark.parametrize(
-    ("first_chunk_is_first_token", "reads", "expected_first_token", "expected_generation_time"),
+    ("first_token_mark", "reads", "expected_first_token", "expected_generation_time"),
     [
         (
-            True,
+            "first_chunk",
             (
                 RawRead(timestamp=10.1, data=ROLE),
                 RawRead(timestamp=10.5, data=_event({"content": "drift"})),
@@ -59,7 +68,7 @@ FINISH = _event({}, finish_reason="length")
             0.7,
         ),
         (
-            True,
+            "first_chunk",
             (
                 RawRead(timestamp=10.1, data=ROLE),
                 RawRead(timestamp=10.6, data=FINISH + _usage_event(10, 40)),
@@ -68,7 +77,7 @@ FINISH = _event({}, finish_reason="length")
             0.5,
         ),
         (
-            False,
+            "visible_output",
             (
                 RawRead(timestamp=10.01, data=ROLE),
                 RawRead(timestamp=10.2, data=_event({})),
@@ -80,7 +89,7 @@ FINISH = _event({}, finish_reason="length")
             0.3,
         ),
         (
-            False,
+            "visible_output",
             (
                 RawRead(timestamp=10.1, data=_event({"tool_calls": [{"index": 0, "id": "call-1"}]})),
                 RawRead(timestamp=10.3, data=_event({"tool_calls": [{"index": 0, "function": {"arguments": "{}"}}]})),
@@ -89,16 +98,48 @@ FINISH = _event({}, finish_reason="length")
             None,
         ),
         (
-            True,
+            "first_chunk",
             (RawRead(timestamp=10.2, data=_event({"content": "one"})),),
             0.2,
             None,
         ),
         (
-            True,
+            "first_chunk",
             (RawRead(timestamp=10.2, data=_event({"content": "one"}) + _event({"content": "two"})),),
             0.2,
             0.0,
+        ),
+        (
+            "prompt_progress",
+            (
+                RawRead(timestamp=10.01, data=ROLE),
+                RawRead(timestamp=10.02, data=_progress_event(total=40, processed=30)),
+                RawRead(timestamp=10.4, data=_progress_event(total=40, processed=40)),
+                RawRead(timestamp=10.9, data=_event({"tool_calls": [{"index": 0, "function": {"name": "bash"}}]})),
+                RawRead(timestamp=10.95, data=FINISH + _usage_event(10, 30)),
+            ),
+            0.4,
+            0.55,
+        ),
+        (
+            "prompt_progress",
+            (
+                RawRead(timestamp=10.01, data=ROLE),
+                RawRead(timestamp=10.4, data=_progress_event(total=40, processed=40)),
+                RawRead(timestamp=10.9, data=FINISH + _usage_event(10, 30)),
+            ),
+            0.4,
+            0.5,
+        ),
+        (
+            "prompt_progress",
+            (
+                RawRead(timestamp=10.01, data=ROLE),
+                RawRead(timestamp=10.5, data=_event({"content": "one"})),
+                RawRead(timestamp=10.8, data=FINISH + _usage_event(10, 4)),
+            ),
+            0.5,
+            0.3,
         ),
     ],
     ids=(
@@ -108,10 +149,13 @@ FINISH = _event({}, finish_reason="length")
         "splash-tool-registration-is-not-output",
         "one-chunk",
         "two-events-in-one-read",
+        "omlx-held-tool-call-starts-at-prompt-end",
+        "omlx-no-visible-output-starts-at-prompt-end",
+        "no-progress-chunk-falls-back-to-visible-output",
     ),
 )
 def test_token_window_runs_from_first_token_chunk_to_last_choice_chunk(
-    first_chunk_is_first_token: bool,
+    first_token_mark: FirstTokenMark,
     reads: tuple[RawRead, ...],
     expected_first_token: float,
     expected_generation_time: float | None,
@@ -121,7 +165,7 @@ def test_token_window_runs_from_first_token_chunk_to_last_choice_chunk(
         started_at=10.0,
         ended_at=11.0,
         token_counter=CharacterCounter(),
-        first_chunk_is_first_token=first_chunk_is_first_token,
+        first_token_mark=first_token_mark,
     )
 
     assert metrics.time_to_first_token == pytest.approx(expected_first_token)
