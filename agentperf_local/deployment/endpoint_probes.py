@@ -90,7 +90,11 @@ def probe_request(
     parallel_tool_calls: bool = False,
     ignore_eos: bool = False,
 ) -> CompletionRequest:
-    """Build one deterministic synthetic request; every endpoint probe samples the same way."""
+    """Build one deterministic synthetic request; every endpoint probe samples the same way.
+
+    When ignore_eos is True, also send min_tokens equal to max_tokens so probes match
+    exact-policy replay turns.
+    """
     extra_body: list[tuple[str, JsonValue]] = []
     if tool_choice is not None:
         extra_body.append(("tool_choice", tool_choice))
@@ -101,6 +105,7 @@ def probe_request(
         model=model,
         tools=tools,
         max_tokens=max_tokens,
+        min_tokens=max_tokens if ignore_eos else None,
         reasoning_effort="low",
         temperature=0.0,
         top_p=1.0,
@@ -289,7 +294,7 @@ class IgnoreEosProbeResult(BaseModel, frozen=True):
         if self.support is IgnoreEosSupport.UNDETERMINED:
             return "could not determine whether the server honors ignore_eos"
         if self.observed is None:
-            return f"server ignores ignore_eos: it refused a {budget}"
+            return f"server refused the {budget} with ignore_eos and min_tokens"
         tokens = "" if self.observed.completion_tokens is None else f" after {self.observed.completion_tokens} tokens"
         return f"server ignores ignore_eos: a {budget} finished with {self.observed.finish_reason!r}{tokens}"
 
@@ -364,7 +369,7 @@ def _json_object_answer(response: httpx.Response) -> JsonObject | None:
 
 
 def ignore_eos_probe_request(model: str, *, ignore_eos: bool) -> CompletionRequest:
-    """Build the one-word probe, with or without the field under test."""
+    """Build the one-word probe, with or without the exact-policy fields under test."""
     return probe_request(
         model=model,
         messages=({"role": "user", "content": IGNORE_EOS_PROBE_PROMPT},),
@@ -515,7 +520,7 @@ async def probe_tools_with_ignore_eos(
     if problem is None:
         return "none"
     raise IgnoreEosToolConflict(
-        f"the server refuses ignore_eos on a request with tools, and tool_choice none {problem}; "
+        f"the server refuses ignore_eos and min_tokens on a request with tools, and tool_choice none {problem}; "
         "use the recorded output-token policy"
     )
 

@@ -46,9 +46,10 @@ def read_api_key_env(name: str) -> SecretStr | None:
 
 
 # How each request's output length is set:
-# - exact: the recorded length, and the server is told to ignore end-of-sequence, so
-#   every turn generates exactly that many tokens. Verbosity differences between the
-#   model under test and the recording cannot move the measurement. The default.
+# - exact: the recorded length, with ignore_eos and min_tokens equal to max_tokens so
+#   every turn generates exactly that many tokens without sampling EOS early. Verbosity
+#   differences between the model under test and the recording cannot move the
+#   measurement. The default.
 # - recorded: the recorded length as a cap only; a model that stops early is measured
 #   on its shorter output, one that would run longer is cut.
 # - fixed: one cap for every turn.

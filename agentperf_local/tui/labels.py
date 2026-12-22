@@ -288,6 +288,8 @@ def output_policy_activity_text(probe: IgnoreEosProbeResult | None, *, ollama_en
     if ollama_endpoint:
         return WARNING_MARK, f"Ollama drops ignore_eos · {RECORDED_POLICY_OUTCOME}"
     if support is IgnoreEosSupport.IGNORED:
+        if probe is not None and probe.observed is None:
+            return WARNING_MARK, f"Server refused ignore_eos/min_tokens · {RECORDED_POLICY_OUTCOME}"
         return WARNING_MARK, f"Server ignores ignore_eos · {RECORDED_POLICY_OUTCOME}"
     if support is IgnoreEosSupport.UNDETERMINED:
         return WARNING_MARK, "Could not check ignore_eos · keeping the exact policy"
