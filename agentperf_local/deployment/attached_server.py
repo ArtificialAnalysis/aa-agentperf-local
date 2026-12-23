@@ -7,10 +7,10 @@ write_attached_server, read_attached_server, MAX_ATTACHED_SERVER_BYTES, and requ
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal, Self
 
 import yaml
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from agentperf_local.common.durable_files import WrittenFile, read_bounded_file, write_digest_file
 from agentperf_local.common.identity import GIT_COMMIT_PATTERN, SHORT_GIT_COMMIT_PATTERN
@@ -29,6 +29,9 @@ from agentperf_local.submission.contract import (
 
 ATTACHED_SERVER_FILENAME = "attached-server.json"
 MAX_ATTACHED_SERVER_BYTES = 64 * 1024
+
+# Who published the serving recipe. `experiment` covers a published recipe with changes.
+RunSourceKind = Literal["hardware_vendor", "model_maker", "framework_maker", "aa", "experiment"]
 
 # The backends each vendor's hardware can serve on.
 _VENDOR_BACKENDS: dict[AcceleratorVendor, tuple[AcceleratorBackend, ...]] = {
@@ -57,12 +60,22 @@ class AttachedServer(BaseModel, frozen=True, extra="forbid"):
     framework_container_reference: Annotated[str, Field(pattern=CONTAINER_REFERENCE_PATTERN)] | None = None
     accelerator_backend: AcceleratorBackend
     server_launch_command: Annotated[str, Field(min_length=1)]
+    # Recorded in the results folder only; the submission does not carry them yet.
+    run_source_kind: RunSourceKind | None = None
+    run_source_ref: Annotated[str, Field(min_length=1)] | None = None
 
     @field_validator("server_launch_command")
     @classmethod
     def _redacted(cls, command: str) -> str:
         """Keep the launch command only with its local paths and secrets replaced."""
         return redact_launch_command(command)
+
+    @model_validator(mode="after")
+    def _source_ref_needs_kind(self) -> Self:
+        """Refuse a source reference that names no kind of source."""
+        if self.run_source_ref is not None and self.run_source_kind is None:
+            raise ValueError("run_source_ref needs run_source_kind")
+        return self
 
 
 def require_backend_matches(server: AttachedServer, vendor: AcceleratorVendor) -> None:

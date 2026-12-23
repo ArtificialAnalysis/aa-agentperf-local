@@ -50,6 +50,8 @@ framework_version: 'version: 0.3.0 (build 10621, commit c1d0e7a00)'
 accelerator_backend: metal               # cuda, metal, rocm, vulkan, sycl, or xpu
 server_launch_command: >-
   llama-server -m /models/Qwen3.8-27B-Q4_K_M.gguf --ctx-size 65536 --api-key sk-...
+run_source_kind: hardware_vendor         # optional; see the list below
+run_source_ref: v0.78 qwen/qwen3.8-27b/geforce-rtx/linux/llama-cpp/q4-k-m   # optional free text
 ```
 
 ```console
@@ -66,6 +68,11 @@ uv run agentperf-local run --replay agentperf-default-v1 \
   (`image@sha256:...`) when the version text names neither a commit nor a
   release.
 - On a machine with more than one accelerator, pass `--device` too.
+- `run_source_kind` says who published the serving recipe: `hardware_vendor`,
+  `model_maker`, `framework_maker`, or `aa` for a recipe in this repository.
+  Use `experiment` for anything else, including a published recipe you changed.
+  `run_source_ref` pins it down: a release and path, a URL, or the base recipe
+  and what changed. Both stay in the results folder and are not sent.
 
 The TUI submits managed runs only. Submit a run on your own server from the
 command line.

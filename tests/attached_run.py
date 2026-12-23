@@ -17,6 +17,7 @@ MODEL = "local-model"
 RELEASE_REVISION = "3" * 40
 CACHED_PROMPT_TOKENS = 1
 API_KEY_VALUE = "sk-must-not-leave"
+RUN_SOURCE_REF = "vLLM recipe page for Qwen3.8 27B"
 # The server's version names a release, so the client asks GitHub for the tag's commit.
 FRAMEWORK_VERSION = "0.11.0"
 # Windows asyncio runs a timer early when it is due within one clock tick of about 15.6 ms.
@@ -41,6 +42,8 @@ accelerator_backend: metal
 server_launch_command: >-
   HF_TOKEN=hf_secret {model_dir}/venv/bin/vllm serve {model_dir}/qwen3.8
   --api-key {api_key} --max-model-len 65536
+run_source_kind: framework_maker
+run_source_ref: {run_source_ref}
 """
 
 
@@ -87,6 +90,7 @@ async def record_attached_run(
             # A person on Windows writes forward slashes, which the redactor requires there.
             model_dir=(tmp_path / "models").as_posix(),
             api_key=API_KEY_VALUE,
+            run_source_ref=RUN_SOURCE_REF,
         )
     )
     results_dir = tmp_path / "results"
