@@ -42,7 +42,7 @@ accelerator_backend: metal
 server_launch_command: >-
   HF_TOKEN=hf_secret {model_dir}/venv/bin/vllm serve {model_dir}/qwen3.8
   --api-key {api_key} --max-model-len 65536
-run_source_kind: maker_recipe
+run_source_kind: framework_maker
 run_source_ref: {run_source_ref}
 """
 

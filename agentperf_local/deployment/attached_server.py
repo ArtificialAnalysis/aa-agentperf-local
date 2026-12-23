@@ -30,8 +30,8 @@ from agentperf_local.submission.contract import (
 ATTACHED_SERVER_FILENAME = "attached-server.json"
 MAX_ATTACHED_SERVER_BYTES = 64 * 1024
 
-# Where a serving recipe came from. `experiment` covers a published recipe with changes.
-RunSourceKind = Literal["nvidia_recipe", "aa_recipe", "maker_recipe", "experiment"]
+# Who published the serving recipe. `experiment` covers a published recipe with changes.
+RunSourceKind = Literal["hardware_vendor", "model_maker", "framework_maker", "aa", "experiment"]
 
 # The backends each vendor's hardware can serve on.
 _VENDOR_BACKENDS: dict[AcceleratorVendor, tuple[AcceleratorBackend, ...]] = {

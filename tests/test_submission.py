@@ -74,7 +74,7 @@ async def test_an_attached_run_is_prepared_checked_and_sent_once(
     for private in (b"prompt 0", str(tmp_path).encode(), API_KEY_VALUE.encode(), b"hf_secret", MODEL.encode()):
         assert private not in encoded
     recorded = _read_json(results_dir / "attached-server.json")
-    assert (recorded["run_source_kind"], recorded["run_source_ref"]) == ("maker_recipe", RUN_SOURCE_REF)
+    assert (recorded["run_source_kind"], recorded["run_source_ref"]) == ("framework_maker", RUN_SOURCE_REF)
     assert b"run_source" not in encoded
 
 
