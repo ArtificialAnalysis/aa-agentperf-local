@@ -17,6 +17,7 @@ from tests.attached_run import (
     FRAMEWORK_VERSION,
     MODEL,
     RELEASE_REVISION,
+    RUN_SOURCE_REF,
     record_attached_run,
 )
 from tests.submission_server import LocalSubmissionServer, fake_commit
@@ -72,6 +73,9 @@ async def test_an_attached_run_is_prepared_checked_and_sent_once(
     assert len(request.qualification.outcomes) == 5
     for private in (b"prompt 0", str(tmp_path).encode(), API_KEY_VALUE.encode(), b"hf_secret", MODEL.encode()):
         assert private not in encoded
+    recorded = _read_json(results_dir / "attached-server.json")
+    assert (recorded["run_source_kind"], recorded["run_source_ref"]) == ("maker_recipe", RUN_SOURCE_REF)
+    assert b"run_source" not in encoded
 
 
 def _set(data: JsonObject, path: tuple[str, ...], value: str | int | bool | None) -> None:

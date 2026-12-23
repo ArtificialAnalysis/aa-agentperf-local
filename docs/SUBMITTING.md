@@ -50,6 +50,8 @@ framework_version: 'version: 0.3.0 (build 10621, commit c1d0e7a00)'
 accelerator_backend: metal               # cuda, metal, rocm, vulkan, sycl, or xpu
 server_launch_command: >-
   llama-server -m /models/Qwen3.8-27B-Q4_K_M.gguf --ctx-size 65536 --api-key sk-...
+run_source_kind: nvidia_recipe           # optional: nvidia_recipe, aa_recipe, maker_recipe, or experiment
+run_source_ref: v0.78 qwen/qwen3.8-27b/geforce-rtx/linux/llama-cpp/q4-k-m   # optional free text
 ```
 
 ```console
@@ -66,6 +68,8 @@ uv run agentperf-local run --replay agentperf-default-v1 \
   (`image@sha256:...`) when the version text names neither a commit nor a
   release.
 - On a machine with more than one accelerator, pass `--device` too.
+- `run_source_kind` and `run_source_ref` say where the serving recipe came
+  from. They stay in the results folder and are not sent.
 
 The TUI submits managed runs only. Submit a run on your own server from the
 command line.
