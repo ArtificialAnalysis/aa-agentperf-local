@@ -230,6 +230,80 @@ def test_a_rejected_power_field_is_retried_with_the_legacy_field(tmp_path: Path)
     assert b"not a valid field" not in output_path.read_bytes()
 
 
+def test_na_average_power_falls_back_to_instantaneous_power_field(tmp_path: Path) -> None:
+    executable = write_python_executable(
+        tmp_path / "na-avg-power-nvidia-smi",
+        "import sys\n"
+        "if any('power.draw.average' in argument for argument in sys.argv):\n"
+        "    print('91, 14322, 67, [N/A], 2745, 14001', flush=True)\n"
+        "    print('92, 14324, 68, [N/A], 2745, 14001', flush=True)\n"
+        "else:\n"
+        "    print('91, 14322, 67, 294.5, 2745, 14001', flush=True)\n"
+        "    print('92, 14324, 68, 298.1, 2745, 14001', flush=True)\n",
+    )
+    output_path = tmp_path / "fallback-power-telemetry.jsonl"
+
+    result = collect_nvidia_telemetry(CollectorConfig(output_path=output_path, executable=str(executable)))
+    records = _records(output_path)
+
+    assert result.graceful
+    assert result.sample_count == 2
+    assert result.missing_value_count == 0
+    assert result.failure_code is None
+    assert records[1]["power_w"] == 294.5
+    assert records[2]["power_w"] == 298.1
+
+
+def test_keeps_original_stream_when_both_power_fields_are_unavailable(tmp_path: Path) -> None:
+    executable = _write_executable(
+        tmp_path / "no-power-nvidia-smi",
+        (
+            "91, 14322, 67, [Not Supported], 2745, 14001",
+            "92, 14324, 68, [Not Supported], 2745, 14001",
+        ),
+    )
+    output_path = tmp_path / "no-power-telemetry.jsonl"
+
+    result = collect_nvidia_telemetry(CollectorConfig(output_path=output_path, executable=str(executable)))
+    records = _records(output_path)
+
+    assert result.graceful
+    assert result.sample_count == 2
+    assert result.missing_value_count == 2
+    assert records[1]["power_w"] is None
+    assert records[2]["power_w"] is None
+
+
+def test_stalled_legacy_power_probe_times_out_and_keeps_original_stream(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("agentperf_local.telemetry.nvidia.LEGACY_POWER_PROBE_TIMEOUT_SECONDS", 0.2)
+    executable = write_python_executable(
+        tmp_path / "stalled-legacy-probe-nvidia-smi",
+        "import sys, time\n"
+        "if any('power.draw.average' in argument for argument in sys.argv):\n"
+        "    print('91, 14322, 67, [N/A], 2745, 14001', flush=True)\n"
+        "else:\n"
+        "    time.sleep(30)\n",
+    )
+    output_path = tmp_path / "stalled-probe-telemetry.jsonl"
+
+    started = time.monotonic()
+    result = collect_nvidia_telemetry(
+        CollectorConfig(output_path=output_path, executable=str(executable), sample_limit=1)
+    )
+    elapsed = time.monotonic() - started
+    records = _records(output_path)
+
+    assert elapsed < 2.0
+    assert result.graceful
+    assert result.sample_count == 1
+    assert result.missing_value_count == 1
+    assert result.failure_code is None
+    assert records[1]["gpu_utilization_percent"] == 91.0
+    assert records[1]["power_w"] is None
+
+
 def test_writes_a_closed_failure_footer_when_the_collector_process_fails(tmp_path: Path) -> None:
     executable = write_python_executable(tmp_path / "failing-nvidia-smi", "import sys\nsys.exit(3)\n")
     output_path = tmp_path / "failed-telemetry.jsonl"
