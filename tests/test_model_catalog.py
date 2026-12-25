@@ -49,7 +49,7 @@ def test_loads_recipes_as_typed_records_in_path_order() -> None:
     """Expose the exact pilot intent without promoting its trust state."""
     catalog = load_model_catalog(CATALOG_PATH)
 
-    assert catalog.as_of == "2026-12-01"
+    assert catalog.as_of == "2026-12-04"
     # Recipes load in recipes/<model_release_slug>/<hardware>/ order, and "any" sorts first within a model.
     assert [(model.profile_id, model.hf_revision) for model in catalog.models] == [
         ("gemma4-12b-it-q4-0", "29d097773436b69ff9feafd636ab4cf873786537"),
@@ -106,6 +106,11 @@ def test_loads_recipes_as_typed_records_in_path_order() -> None:
         ("qwen38-27b-ud-iq4-xs-dflash-rtx-spark", "4ca720788d1e01f1bff70c033e0d0028fd02e502"),
         ("qwen38-27b-ud-q4-k-m-dflash-rtx-spark", "4ca720788d1e01f1bff70c033e0d0028fd02e502"),
         ("qwen38-27b-q4-k-m-mtp-strix-halo", "f1bfb127c64f7072bdd2cad55f258b9c8b2910fe"),
+        ("qwen4-35b-a3b-ud-q4-k-m-mtp-dgx-spark", "baa46a43ed24a6d0a8f058087cab2cae7f4e84cd"),
+        ("qwen4-35b-a3b-ud-q4-k-m-mtp-m5-pro", "baa46a43ed24a6d0a8f058087cab2cae7f4e84cd"),
+        ("qwen4-35b-a3b-ud-q4-k-m-mtp-rtx5090", "baa46a43ed24a6d0a8f058087cab2cae7f4e84cd"),
+        ("qwen4-35b-a3b-ud-q4-k-m-mtp-rtx-spark", "baa46a43ed24a6d0a8f058087cab2cae7f4e84cd"),
+        ("qwen4-35b-a3b-ud-q4-k-m-mtp-strix-halo", "baa46a43ed24a6d0a8f058087cab2cae7f4e84cd"),
     ]
     # The DGX Spark NVFP4 recipe is a safetensors weights repository served by vLLM on CUDA.
     qwen_weights = _named(catalog, "qwen38-27b-nvfp4-dgx-spark")
@@ -115,15 +120,16 @@ def test_loads_recipes_as_typed_records_in_path_order() -> None:
     assert qwen_weights.deployment.runtime_version_for("vllm") == "0.28.0"
     assert qwen_weights.deployment.vllm is not None
     dgx_spark = [model for model in catalog.models if model.profile_id.endswith("dgx-spark")]
-    assert len(dgx_spark) == 13
+    assert len(dgx_spark) == 14
     for candidate in dgx_spark:
         assert candidate.deployment.context_tokens == 65536
-    # LFM2.5 24B A2B, Ling 3.0 flash and the Qwen3.8 27B Q4 recipe are the DGX Spark recipes that llama.cpp
-    # serves; the rest run vLLM.
+    # LFM2.5 24B A2B, Ling 3.0 flash, the Qwen3.8 27B Q4 recipe and Qwen4 35B A3B are the DGX Spark
+    # recipes that llama.cpp serves; the rest run vLLM.
     assert [model.profile_id for model in dgx_spark if model.deployment.vllm is None] == [
         "lfm25-24b-a2b-qad-q4-0-dgx-spark",
         "ling3-flash-q4-k-m-dspark-dgx-spark",
         "qwen38-27b-ud-q4-k-m-dflash-dgx-spark",
+        "qwen4-35b-a3b-ud-q4-k-m-mtp-dgx-spark",
     ]
     # SGLang profiles share their qualified release. llama.cpp publishes no comparable
     # release version to pin.
