@@ -5,6 +5,14 @@ from __future__ import annotations
 import argparse
 
 from agentperf_local import __version__
+from agentperf_local.accuracy.judge import (
+    AA_JUDGE_API_KEY_ENV,
+    AA_JUDGE_BASE_URL,
+    AA_JUDGE_MODEL,
+    AA_JUDGE_REASONING_EFFORT,
+)
+from agentperf_local.accuracy.models import BATTERY_PROFILES
+from agentperf_local.accuracy.stage1 import DEFAULT_STAGE1_CONCURRENCY
 from agentperf_local.cli.options import (
     DEFAULT_MANAGED_PROFILE_ID,
     DEFAULT_RECIPES_ROOT,
@@ -417,6 +425,131 @@ def _add_submission_status_parser(subparsers: argparse._SubParsersAction[argpars
     parser.add_argument("--key-env", metavar="NAME", default=SUBMIT_KEY_ENV)
 
 
+def _add_accuracy_judge_flags(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--judge-base-url",
+        default=None,
+        help=f"OpenAI-compatible LLM judge API base URL (default: {AA_JUDGE_BASE_URL})",
+    )
+    parser.add_argument(
+        "--judge-model",
+        default=None,
+        help=f"LLM judge model identifier (default: {AA_JUDGE_MODEL}, {AA_JUDGE_REASONING_EFFORT} reasoning effort)",
+    )
+    parser.add_argument(
+        "--judge-api-key-env",
+        metavar="NAME",
+        default=None,
+        help=f"environment variable holding the LLM judge API key (default: {AA_JUDGE_API_KEY_ENV})",
+    )
+
+
+def _add_accuracy_stage1_flags(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--profile",
+        choices=BATTERY_PROFILES,
+        default="standard",
+        help=(
+            "public accuracy battery profile: standard (303 tasks / 423 attempts, incl. 8 Terminal-Bench 2.1 tasks) "
+            "or small (193 tasks / 193 attempts, incl. 3 Terminal-Bench 2.1 tasks)"
+        ),
+    )
+    parser.add_argument(
+        "--evals",
+        default=None,
+        help=(
+            "comma-separated subset of evals to run "
+            "(hle,ifbench,omniscience_public,bfcl_single_turn,terminalbench_v2_1)"
+        ),
+    )
+    parser.add_argument(
+        "--concurrency",
+        type=int,
+        default=DEFAULT_STAGE1_CONCURRENCY,
+        help="maximum concurrent Stage 1 requests (Terminal-Bench 2.1 uses min(--concurrency, 4))",
+    )
+    parser.add_argument(
+        "--resume",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="resume from existing responses.jsonl checkpoints in --output-dir",
+    )
+    parser.add_argument(
+        "--terminalbench-force-build",
+        action="store_true",
+        default=False,
+        help=(
+            "pass --force-build to Harbor so Docker images build locally for the host architecture "
+            "(recommended on ARM64)"
+        ),
+    )
+
+
+def _add_accuracy_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    parser = subparsers.add_parser(
+        "accuracy",
+        help="run the deployment accuracy battery (Stage 0 KL probe, Stage 1 public evals, scoring)",
+    )
+    accuracy_sub = parser.add_subparsers(dest="accuracy_command", required=True)
+
+    accuracy_sub.add_parser(
+        "list-refs",
+        help="list bundled Stage 0 and Stage 1 reference models, profiles, canonical judge, and verify checksums",
+    )
+
+    stage0 = accuracy_sub.add_parser(
+        "stage0",
+        help="run the Stage 0 step-mode KL divergence probe against an OpenAI-compatible server",
+    )
+    stage0.add_argument(
+        "--base-url", required=True, help="OpenAI-compatible API base URL (e.g. http://127.0.0.1:8000/v1)"
+    )
+    stage0.add_argument("--model", required=True, help="candidate model identifier served at --base-url")
+    stage0.add_argument("--reference-model", required=True, help="bundled Stage 0 reference model id")
+    stage0.add_argument("--output-dir", required=True, type=nonempty_path, help="directory for Stage 0 reports")
+    _add_api_key_env_flag(stage0)
+
+    stage1 = accuracy_sub.add_parser(
+        "stage1",
+        help="run Stage 1 public battery (HLE, IFBench, Public Omniscience, BFCL, Terminal-Bench 2.1) and score",
+    )
+    stage1.add_argument("--base-url", required=True, help="OpenAI-compatible API base URL")
+    stage1.add_argument("--model", required=True, help="candidate model identifier served at --base-url")
+    stage1.add_argument("--output-dir", required=True, type=nonempty_path, help="directory for checkpoints and reports")
+    stage1.add_argument(
+        "--reference-model",
+        default=None,
+        help="optional bundled Stage 1 native BF16 reference model id for matched-task gating",
+    )
+    _add_api_key_env_flag(stage1)
+    _add_accuracy_stage1_flags(stage1)
+    _add_accuracy_judge_flags(stage1)
+
+    run_all = accuracy_sub.add_parser(
+        "run",
+        help="run Stage 0 KL probe followed by Stage 1 public battery and scoring",
+    )
+    run_all.add_argument("--base-url", required=True, help="OpenAI-compatible API base URL")
+    run_all.add_argument("--model", required=True, help="candidate model identifier served at --base-url")
+    run_all.add_argument("--reference-model", required=True, help="bundled Stage 0/1 native BF16 reference model id")
+    run_all.add_argument("--output-dir", required=True, type=nonempty_path, help="directory for all battery outputs")
+    _add_api_key_env_flag(run_all)
+    _add_accuracy_stage1_flags(run_all)
+    _add_accuracy_judge_flags(run_all)
+
+    score = accuracy_sub.add_parser(
+        "score",
+        help="re-score an accuracy output directory offline, or judge unjudged HLE/Omniscience attempts",
+    )
+    score.add_argument("output_dir", type=nonempty_path, help="accuracy output directory containing responses.jsonl")
+    score.add_argument(
+        "--reference-model",
+        default=None,
+        help="override the bundled Stage 1 reference model id used for matched-task gating",
+    )
+    _add_accuracy_judge_flags(score)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the command line parser."""
     parser = argparse.ArgumentParser(prog=PROGRAM_NAME, description=PROGRAM_DESCRIPTION)
@@ -431,4 +564,5 @@ def build_parser() -> argparse.ArgumentParser:
     _add_prepare_submission_parser(subparsers)
     _add_submit_parser(subparsers)
     _add_submission_status_parser(subparsers)
+    _add_accuracy_parser(subparsers)
     return parser
