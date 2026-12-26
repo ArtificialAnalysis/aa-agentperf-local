@@ -225,6 +225,38 @@ def test_fragmented_multi_event_sse_reconstructs_channels_usage_and_metrics() ->
     assert metrics.duration == pytest.approx(0.8)
 
 
+def test_interleaved_tool_deltas_reconstruct_names_and_ids_by_index() -> None:
+    start: JsonObject = {
+        "tool_calls": [
+            {"index": 0, "id": "call-", "function": {"name": "read_", "arguments": '{"path":'}},
+            {"index": 1, "id": "id-", "function": {"name": "search_", "arguments": '{"query":'}},
+        ]
+    }
+    end: JsonObject = {
+        "tool_calls": [
+            {"index": 1, "id": "search", "function": {"name": "text", "arguments": '"needle"}'}},
+            {"index": 0, "id": "read", "function": {"name": "file", "arguments": '"README.md"}'}},
+        ]
+    }
+    reads = (
+        RawRead(timestamp=1.0, data=_sse(_chunk(start))),
+        RawRead(timestamp=1.1, data=_sse(_chunk(end)) + _sse(_chunk({}, finish_reason="tool_calls"))),
+    )
+
+    channels = parse_response_channels(decode_sse_reads(reads))
+    report = evaluate_tool_fidelity(
+        channels.tool_calls,
+        (
+            ExpectedToolCall(name="read_file", arguments={"path": "README.md"}),
+            ExpectedToolCall(name="search_text", arguments={"query": "needle"}),
+        ),
+        finish_reason=channels.finish_reason,
+    )
+
+    assert report.exact_argument_match
+    assert [call.identifier for call in channels.tool_calls] == ["call-read", "id-search"]
+
+
 @pytest.mark.parametrize(
     "event",
     [
