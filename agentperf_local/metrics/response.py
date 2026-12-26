@@ -108,13 +108,13 @@ def parse_response_channels(chunks: tuple[StreamChunk, ...]) -> ResponseChannels
             parts = tool_parts.setdefault(index, _ToolCallParts())
             identifier = call.get("id")
             if isinstance(identifier, str):
-                parts.identifier = identifier
+                parts.identifier = (parts.identifier or "") + identifier
             function = json_object_or_none(call.get("function"))
             if function is None:
                 continue
             name = function.get("name")
             if isinstance(name, str):
-                parts.name = name
+                parts.name += name
             arguments = function.get("arguments")
             if isinstance(arguments, str):
                 parts.arguments += arguments
