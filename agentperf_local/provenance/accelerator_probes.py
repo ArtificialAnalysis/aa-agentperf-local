@@ -589,7 +589,8 @@ def _amd_apu_memory(
                 continue
             if not re.search(r"(?m)^\s*Allocatable:\s*TRUE\s*$", pool):
                 continue
-            size = re.search(r"(?m)^\s*Size:\s*(\d+)(?:\(0x[0-9a-f]+\))?\s*KB\s*$", pool)
+            # rocminfo prints "Size: 123(0x7b) KB" or, from ROCm 10.1, "Size: 123 (0x7b) KB".
+            size = re.search(r"(?m)^\s*Size:\s*(\d+)\s*(?:\(0x[0-9a-f]+\))?\s*KB\s*$", pool)
             if size is not None:
                 capacities.append(int(size.group(1)) * 1024)
         matches = [index for index, accelerator in enumerate(updated) if accelerator.name == name.group(1)]

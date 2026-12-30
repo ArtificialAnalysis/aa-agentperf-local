@@ -262,7 +262,8 @@ def test_managed_serving_refuses_an_intel_gpu_by_name() -> None:
 
 
 @pytest.mark.parametrize("memory_kind", ["APU", "DISCRETE"])
-def test_amd_gpu_pool_capacity_requires_explicit_apu_evidence(memory_kind: str) -> None:
+@pytest.mark.parametrize("size_gap", ["", " "], ids=["size-without-space", "size-with-space"])
+def test_amd_gpu_pool_capacity_requires_explicit_apu_evidence(memory_kind: str, size_gap: str) -> None:
     probe = _amd_probe(
         "rocm-smi",
         {"card0": {"Card series": "AMD Radeon 8060S Graphics", "VRAM Total Memory (B)": str(512 * 1024**2)}},
@@ -275,11 +276,11 @@ def test_amd_gpu_pool_capacity_requires_explicit_apu_evidence(memory_kind: str) 
   Pool Info:
     Pool 1
       Segment: GLOBAL; FLAGS: COARSE GRAINED
-      Size: {pool_kib}(0x3000000) KB
+      Size: {pool_kib}{size_gap}(0x3000000) KB
       Allocatable: TRUE
     Pool 2
       Segment: GLOBAL; FLAGS: EXTENDED FINE GRAINED
-      Size: {pool_kib}(0x3000000) KB
+      Size: {pool_kib}{size_gap}(0x3000000) KB
       Allocatable: TRUE
 """
     snapshot = collect_hardware_snapshot(
